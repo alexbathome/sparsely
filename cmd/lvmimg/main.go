@@ -87,8 +87,10 @@ func run(specPath, dir string) error {
 func markers(vg string, lv *lvm.LV) error {
 	const n = 2048
 	offs := []int64{0, lv.Size - n}
-	for _, s := range lv.Segments[1:] {
-		offs = append(offs, s.LVOffset-n/2)
+	for i, s := range lv.Segments {
+		if i > 0 {
+			offs = append(offs, s.LVOffset-n/2)
+		}
 	}
 	w := lv.WriterAt()
 	for _, off := range offs {

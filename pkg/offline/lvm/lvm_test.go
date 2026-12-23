@@ -161,7 +161,7 @@ func TestSizeForms(t *testing.T) {
 		{"grow", []spec.LV{{Name: "a", Size: "8M", Grow: true}, {Name: "b", Size: "4M"}}, map[string]int64{"a": 14, "b": 1}, ""},
 		{"vg percent after others", []spec.LV{{Name: "a", Size: "8M"}, {Name: "b", Size: "100%VG"}}, nil, "insufficient free space"},
 		{"too big", []spec.LV{{Name: "a", Size: "100M"}}, nil, "insufficient free space"},
-		{"raid", []spec.LV{{Name: "a", Size: "8M", Raid: &spec.Raid{Level: "raid1"}}}, nil, "raid LVs (raid1) are not supported"},
+		{"raid on one pv", []spec.LV{{Name: "a", Size: "8M", Raid: &spec.Raid{Level: "raid1"}}}, nil, "need 2 pvs"},
 		{"reserved", []spec.LV{{Name: "a_tdata", Size: "8M"}}, nil, "reserved"},
 		{"duplicate", []spec.LV{{Name: "a", Size: "4M"}, {Name: "a", Size: "4M"}}, nil, "duplicate"},
 	}

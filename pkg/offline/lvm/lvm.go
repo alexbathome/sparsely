@@ -2,9 +2,9 @@
 // the VG text metadata) straight into byte-addressable devices, with no
 // device-mapper, no loop devices and no privileges.
 //
-// Only linear logical volumes are supported, on one or more PVs per VG. The
-// result of Create describes where every LV's bytes live, so a caller can put
-// filesystem images into them afterwards.
+// Linear and RAID (0, 1, 5, 6 and 10) logical volumes are supported, on one or
+// more PVs per VG. Each LV of the result of Create has a WriterAt, so a caller
+// can put filesystem images into them afterwards.
 package lvm
 
 import (
@@ -96,16 +96,17 @@ type PV struct {
 	freeFrom int64 // first free extent
 }
 
-// LV is a linear logical volume.
+// LV is a logical volume.
 type LV struct {
 	Name     string
 	UUID     string
 	Created  time.Time
 	Extents  int64
-	Size     int64 // Extents * ExtentSize
-	Segments []Segment
+	Size     int64     // Extents * ExtentSize
+	Segments []Segment // empty for RAID LVs
 
-	vg *VG
+	vg   *VG
+	raid *raid
 }
 
 // Segment says where a run of an LV's bytes lives: LV bytes
@@ -235,19 +236,9 @@ func Layout(vg spec.VG, pvs []Device, opt Options) (*VG, error) {
 		}
 		seen[s.Name] = true
 		where := vg.Name + "/" + s.Name
-		if s.Raid != nil {
-			return nil, fmt.Errorf("lvm %s: raid LVs (%s) are not supported offline: the kernel's md/dm-raid metadata cannot be written without it; only linear LVs are", where, s.Raid.Level)
-		}
 		sz, err := spec.ParseLVSize(s.Size)
 		if err != nil {
 			return nil, fmt.Errorf("lvm %s: %w", where, err)
-		}
-		n, err := ExtentsFor(sz, extent, total, free)
-		if err != nil {
-			return nil, fmt.Errorf("lvm %s: %w", where, err)
-		}
-		if n > free {
-			return nil, fmt.Errorf("lvm %s: volume group has insufficient free space (%d extents): %d required", where, free, n)
 		}
 		lv := &LV{Name: s.Name, Created: opt.Time, vg: out}
 		if t, ok := opt.Pin.LVTimes[s.Name]; ok {
@@ -258,8 +249,33 @@ func Layout(vg spec.VG, pvs []Device, opt Options) (*VG, error) {
 		} else {
 			lv.UUID = ids.next()
 		}
-		out.allocate(lv, n)
-		free -= n
+		if s.Raid != nil {
+			if s.Grow {
+				return nil, fmt.Errorf("lvm %s: grow is not supported for raid LVs offline", where)
+			}
+			for _, d := range pvs {
+				if _, ok := d.W.(io.ReaderAt); !ok {
+					return nil, fmt.Errorf("lvm %s: raid LVs need devices that can be read", where)
+				}
+			}
+			used, err := out.allocateRaid(lv, *s.Raid, sz, total, free, func(string) (string, error) {
+				return ids.next(), nil
+			})
+			if err != nil {
+				return nil, fmt.Errorf("lvm %s: %w", where, err)
+			}
+			free -= used
+		} else {
+			n, err := ExtentsFor(sz, extent, total, free)
+			if err != nil {
+				return nil, fmt.Errorf("lvm %s: %w", where, err)
+			}
+			if n > free {
+				return nil, fmt.Errorf("lvm %s: volume group has insufficient free space (%d extents): %d required", where, free, n)
+			}
+			out.allocate(lv, n)
+			free -= n
+		}
 		if s.Grow {
 			if s.Size == "" || sz.Free() {
 				return nil, fmt.Errorf("lvm %s: grow needs a minimum size that is not already a share of free space", where)
@@ -376,6 +392,13 @@ func (v *VG) Write() error {
 		return errors.New("lvm: VG was not built by Layout")
 	}
 	textCRC := checksum(v.text)
+	for _, lv := range v.LVs {
+		if lv.raid != nil {
+			if err := lv.writeRaidMetadata(); err != nil {
+				return err
+			}
+		}
+	}
 	for _, pv := range v.PVs {
 		w := pv.Device.W
 		put := func(off int64, b []byte) error {
@@ -438,8 +461,22 @@ func (v *VG) LV(name string) *LV {
 }
 
 // WriterAt returns a writer addressed by LV offset. Writes past the end of
-// the LV fail.
-func (lv *LV) WriterAt() io.WriterAt { return lvWriter{lv} }
+// the LV fail. For a RAID LV it keeps mirrors and parity up to date, which
+// relies on the images having been zeros to begin with.
+func (lv *LV) WriterAt() io.WriterAt {
+	if lv.raid == nil {
+		return lvWriter{lv}
+	}
+	a, err := lv.array()
+	if err != nil {
+		return failedWriter{err}
+	}
+	return a
+}
+
+type failedWriter struct{ err error }
+
+func (w failedWriter) WriteAt([]byte, int64) (int, error) { return 0, w.err }
 
 type lvWriter struct{ lv *LV }
 

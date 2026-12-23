@@ -60,11 +60,12 @@ type Options struct {
 // offset and keep mirrors and parity up to date. It is not safe for concurrent
 // use.
 type Array struct {
-	level   int
-	chunk   int64
-	perDev  int64 // bytes of each member that hold data or parity
-	size    int64
-	members []Storage
+	level       int
+	zeroRestart bool // RAID 6 layout; see Geometry
+	chunk       int64
+	start       int64 // of the data on every member
+	size        int64
+	members     []Storage
 }
 
 // Size is the capacity of the array in bytes.
@@ -109,7 +110,7 @@ func Create(cfg spec.MD, devs []Device, opt Options) (*Array, error) {
 		return fail("devices need at least %d bytes, smallest is %d", DataStart+unit, smallest)
 	}
 
-	a := &Array{level: cfg.Level, chunk: chunk, perDev: perDev}
+	a := &Array{level: cfg.Level, chunk: chunk, start: DataStart}
 	if cfg.Level == 1 {
 		a.chunk = perDev // one chunk per device: every offset maps to itself
 	}
@@ -247,6 +248,21 @@ func (a *Array) locate(off int64) location {
 		loc.data = []int{(loc.p + 1 + int(c%int64(n-1))) % n}
 	case 6:
 		row = c / int64(n-2)
+		if a.zeroRestart {
+			// P walks forwards, Q follows it, data fills the other members
+			// in order, and each one's power in Q is its member number.
+			loc.p = int(row % int64(n))
+			loc.q = (loc.p + 1) % n
+			d := int(c % int64(n-2))
+			switch {
+			case loc.p == n-1:
+				d++
+			case d >= loc.p:
+				d += 2
+			}
+			loc.data, loc.exp = []int{d}, d
+			break
+		}
 		loc.p = n - 1 - int(row%int64(n))
 		loc.q = (loc.p + 1) % n
 		loc.exp = int(c % int64(n-2))
@@ -283,7 +299,7 @@ func (a *Array) each(p []byte, off int64, fn func([]byte, location) error) (int,
 }
 
 func (a *Array) readMember(member int, p []byte, off int64) error {
-	n, err := a.members[member].ReadAt(p, DataStart+off)
+	n, err := a.members[member].ReadAt(p, a.start+off)
 	if n == len(p) {
 		return nil
 	}
@@ -294,7 +310,7 @@ func (a *Array) readMember(member int, p []byte, off int64) error {
 }
 
 func (a *Array) writeMember(member int, p []byte, off int64) error {
-	if _, err := a.members[member].WriteAt(p, DataStart+off); err != nil {
+	if _, err := a.members[member].WriteAt(p, a.start+off); err != nil {
 		return fmt.Errorf("md: write member %d: %w", member, err)
 	}
 	return nil
