@@ -46,7 +46,7 @@ lvm:
 
 ## In Go
 
-No command builds this yet (`lvmimg` handles only partition PVs). The library does: create the array, then hand it to the LVM writer as a device.
+`sparsely build` does this for the whole disk (`lvmimg` handles only partition PVs). In the library, create the array, then hand it to the LVM writer as a device.
 
 ```go
 arr, err := md.Create(s.MD[0], members, md.Options{})

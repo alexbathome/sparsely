@@ -46,4 +46,8 @@ md:
 
 `s` is 511 MiB here: 512 MiB less the 1 MiB before the data. Arrays use mdadm's default layouts and a 512 KiB chunk, and are created clean, without a bitmap.
 
-**Status:** `pkg/offline/md` can create all of these, but no command calls it yet. `examples_test.go` builds them through the Go API.
+**Status:** `sparsely build` creates all of these.
+
+```sh
+go run ./cmd/sparsely build -f examples/07-md-levels/spec.yaml -o disk.img
+```

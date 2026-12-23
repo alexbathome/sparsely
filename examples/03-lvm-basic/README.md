@@ -44,4 +44,8 @@ Extents are 4 MiB and the first 1 MiB of each PV holds metadata, so the 6 GiB PV
 go run ./cmd/lvmimg -spec examples/03-lvm-basic/spec.yaml -dir "$(mktemp -d)"
 ```
 
-It also writes marker bytes into each LV, for acceptance testing. The partition table and filesystems in the spec are not created.
+It also writes marker bytes into each LV, for acceptance testing. To build the whole disk, partition table included, use `sparsely build`; filesystems cannot be written yet:
+
+```sh
+go run ./cmd/sparsely build -f examples/03-lvm-basic/spec.yaml -o disk.img --skip-filesystems
+```

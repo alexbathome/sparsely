@@ -20,4 +20,8 @@ partitions:
 - `table: dos` allows at most 4 partitions.
 - `type: swap` takes no `fs`. It cannot take a `label` either: validation currently requires an `fs` for any label.
 
-**Status:** the spec parses and validates. Nothing builds partition tables or filesystems yet, so this layout cannot be turned into an image today.
+**Status:** `sparsely build` writes the partition table. It cannot write filesystems or swap yet, so pass `--skip-filesystems` to leave them empty:
+
+```sh
+go run ./cmd/sparsely build -f examples/02-partitions-dos-swap/spec.yaml -o disk.img --skip-filesystems
+```

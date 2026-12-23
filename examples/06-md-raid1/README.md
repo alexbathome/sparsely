@@ -26,4 +26,8 @@ md:
 
 `root` is 1023 MiB: the member size less the 1 MiB before the data.
 
-**Status:** the md writer (`pkg/offline/md`) can create this array, with 1.2 superblocks, but no command calls it yet, and the filesystem is not created. `examples_test.go` builds the array through the Go API.
+**Status:** `sparsely build` writes the partition table and the array. The filesystem cannot be written yet:
+
+```sh
+go run ./cmd/sparsely build -f examples/06-md-raid1/spec.yaml -o disk.img --skip-filesystems
+```

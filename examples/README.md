@@ -2,27 +2,21 @@
 
 Each folder holds a `spec.yaml` and a README explaining it.
 
-| Example | Shows | Builds today |
+| Example | Shows | `sparsely build` |
 |---|---|---|
-| [01-partitions-gpt](01-partitions-gpt/) | GPT: EFI, root, data | No |
-| [02-partitions-dos-swap](02-partitions-dos-swap/) | DOS table with swap | No |
-| [03-lvm-basic](03-lvm-basic/) | One VG; absolute, `%VG` and remainder sizes | LVM PVs |
-| [04-lvm-multiple-pvs](04-lvm-multiple-pvs/) | Two VGs; an LV spanning two PVs | LVM PVs |
-| [05-lvm-grow](05-lvm-grow/) | `grow: true` | LVM PVs |
-| [06-md-raid1](06-md-raid1/) | Mirrored root on md | md array (Go API) |
-| [07-md-levels](07-md-levels/) | md RAID 0, 4, 5, 6, 10 | md arrays (Go API) |
-| [08-lvm-on-md](08-lvm-on-md/) | LVM on RAID 1 and RAID 5 | md and LVM (Go API) |
-| [09-lvm-raid-lvs](09-lvm-raid-lvs/) | raid LVs | LVM PVs |
+| [01-partitions-gpt](01-partitions-gpt/) | GPT: EFI, root, data | Layout; no filesystems |
+| [02-partitions-dos-swap](02-partitions-dos-swap/) | DOS table with swap | Layout; no filesystems |
+| [03-lvm-basic](03-lvm-basic/) | One VG; absolute, `%VG` and remainder sizes | Layout; no filesystems |
+| [04-lvm-multiple-pvs](04-lvm-multiple-pvs/) | Two VGs; an LV spanning two PVs | Layout; no filesystems |
+| [05-lvm-grow](05-lvm-grow/) | `grow: true` | Layout; no filesystems |
+| [06-md-raid1](06-md-raid1/) | Mirrored root on md | Layout; no filesystems |
+| [07-md-levels](07-md-levels/) | md RAID 0, 4, 5, 6, 10 | Yes |
+| [08-lvm-on-md](08-lvm-on-md/) | LVM on RAID 1 and RAID 5 | Layout; no filesystems |
+| [09-lvm-raid-lvs](09-lvm-raid-lvs/) | raid LVs | Layout; no filesystems |
 
 ## What works today
 
-There is no `sparsely build` command yet. Every spec here parses and validates, but:
-
-- **LVM** (linear and raid LVs) is written by `pkg/offline/lvm`. The development tool `cmd/lvmimg` builds partition-backed PVs as one file each.
-- **md arrays** are written by `pkg/offline/md`, from Go only.
-- **Partition tables and filesystems** are accepted by the spec but not built.
-
-"Builds today" covers only the parts named; filesystems are never created.
+`sparsely build` writes partition tables, md arrays and LVM (linear and raid LVs) into one image. Filesystems and swap cannot be written yet, so specs that ask for them need `--skip-filesystems`, which leaves those volumes empty.
 
 ## Checking the examples
 

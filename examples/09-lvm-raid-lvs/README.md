@@ -23,7 +23,7 @@ lvm:
       - {name: both, size: 512M, raid: {level: raid10, stripes: 2, mirrors: 1}, fs: ext4}
 ```
 
-**Status: the volume group can be written from Go** (`pkg/offline/lvm`); partition tables and filesystems cannot yet. `parity` comes out as 516 MiB, because a RAID LV is rounded up to a whole stripe (here 3 extents of 4 MiB).
+**Status:** `sparsely build --skip-filesystems` writes the partition table and volume group; filesystems cannot be written yet. `parity` comes out as 516 MiB, because a RAID LV is rounded up to a whole stripe (here 3 extents of 4 MiB).
 
 Offline, raid LVs cannot use `grow`, and `raid10` supports only one mirror.
 

@@ -23,4 +23,8 @@ partitions:
 - `fs` is `ext4`, `xfs`, `vfat` or `btrfs`. `label` needs an `fs`, and its length limit depends on it (ext4 16, xfs 12, vfat 11).
 - 2 MiB of the disk is reserved for alignment and the backup GPT.
 
-**Status:** the spec parses and validates. Nothing builds partition tables or filesystems yet, so this layout cannot be turned into an image today.
+**Status:** `sparsely build` writes the partition table. It cannot write filesystems yet, so pass `--skip-filesystems` to leave them empty:
+
+```sh
+go run ./cmd/sparsely build -f examples/01-partitions-gpt/spec.yaml -o disk.img --skip-filesystems
+```

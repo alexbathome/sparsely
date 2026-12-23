@@ -8,8 +8,10 @@ package md
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,6 +62,19 @@ func requireRoot(t *testing.T) {
 	}
 }
 
+// freeArray returns an md device path whose number is unused. Left to pick one,
+// mdadm can choose a stopped device that the kernel has not yet removed.
+func freeArray(t *testing.T) string {
+	t.Helper()
+	for n := 200; n < 512; n++ {
+		if _, err := os.Stat(fmt.Sprintf("/sys/block/md%d", n)); errors.Is(err, fs.ErrNotExist) {
+			return fmt.Sprintf("/dev/md%d", n)
+		}
+	}
+	t.Fatal("no free md device number")
+	return ""
+}
+
 // assemble has the kernel assemble the members at paths, until the test ends.
 func assemble(t *testing.T, paths []string) string {
 	t.Helper()
@@ -68,7 +83,7 @@ func assemble(t *testing.T, paths []string) string {
 		loops = append(loops, attach(t, p))
 	}
 	stopHolders(t, loops)
-	dev := fmt.Sprintf("/dev/md/sparsely-test-%d", os.Getpid())
+	dev := freeArray(t)
 	command(t, append([]string{"mdadm", "--assemble", dev}, loops...)...)
 	t.Cleanup(func() { command(t, "mdadm", "--stop", dev) })
 	command(t, "udevadm", "settle")
