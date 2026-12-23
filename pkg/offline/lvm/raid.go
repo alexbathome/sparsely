@@ -43,11 +43,12 @@ var raidTypes = map[string]raidType{
 
 // raid is the RAID part of an LV. Its data lives in the hidden image LVs.
 type raid struct {
-	kind    string
-	stripes int // data stripes
-	copies  int // copies of the data
-	images  []*LV
-	meta    []*LV // empty for raid0
+	kind       string
+	stripeSize int64
+	stripes    int // data stripes
+	copies     int // copies of the data
+	images     []*LV
+	meta       []*LV // empty for raid0
 }
 
 // raidShape works out the number of data stripes, data copies and images.
@@ -113,7 +114,7 @@ func (v *VG) allocateRaid(lv *LV, r spec.Raid, sz spec.LVSize, total, free int64
 		return 0, fmt.Errorf("volume group has insufficient free space: %d images of %d extents (plus %d of metadata) are needed on separate PVs", n, max(perImage, 1), meta)
 	}
 
-	lv.raid = &raid{kind: r.Level, stripes: stripes, copies: copies}
+	lv.raid = &raid{kind: r.Level, stripes: stripes, copies: copies, stripeSize: raidStripeSize}
 	lv.Extents = perImage * int64(stripes)
 	lv.Size = lv.Extents * v.ExtentSize
 	sub := func(pv *PV, suffix string, i int, extents int64) (*LV, error) {
@@ -153,7 +154,7 @@ func (lv *LV) array() (*md.Array, error) {
 	t := raidTypes[lv.raid.kind]
 	return md.Assemble(md.Geometry{
 		Level:       t.level,
-		ChunkSize:   raidStripeSize,
+		ChunkSize:   lv.raid.stripeSize,
 		MemberSize:  lv.raid.images[0].Size,
 		ZeroRestart: t.level == 6,
 	}, members)

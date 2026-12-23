@@ -9,6 +9,8 @@ import (
 
 	"github.com/alexbathome/sparsely/pkg/sparsely"
 	"github.com/alexbathome/sparsely/pkg/sparsely/commands/build"
+	"github.com/alexbathome/sparsely/pkg/sparsely/commands/ls"
+	"github.com/alexbathome/sparsely/pkg/sparsely/commands/write"
 )
 
 func main() {
@@ -16,7 +18,7 @@ func main() {
 		Use:   "sparsely",
 		Short: "A declarative image layout generator!",
 	}
-	cmd.AddCommand(build.Command())
+	cmd.AddCommand(build.Command(), ls.Command(), write.Command())
 	if err := fang.Execute(context.Background(), cmd, sparsely.NoTheme); err != nil {
 		os.Exit(1)
 	}

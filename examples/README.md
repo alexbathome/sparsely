@@ -16,7 +16,7 @@ Each folder holds a `spec.yaml` and a README explaining it.
 
 ## What works today
 
-`sparsely build` writes partition tables, md arrays and LVM (linear and raid LVs) into one image. Filesystems and swap cannot be written yet, so specs that ask for them need `--skip-filesystems`, which leaves those volumes empty.
+`sparsely build` writes partition tables, md arrays and LVM (linear and raid LVs) into one image. `build` does not make filesystems or swap, so specs that ask for them need `--skip-filesystems`, which leaves those volumes empty. Fill them with `sparsely write`.
 
 ## Checking the examples
 
