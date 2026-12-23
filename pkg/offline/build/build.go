@@ -56,7 +56,7 @@ func Image(f *os.File, s spec.Spec, opt Options) error {
 		return err
 	}
 	if fs := Filesystems(s); len(fs) > 0 && !opt.SkipFilesystems {
-		return fmt.Errorf("filesystems and swap cannot be written yet: %s", strings.Join(fs, ", "))
+		return fmt.Errorf("build cannot make filesystems or swap; skip them and fill them with `sparsely write`: %s", strings.Join(fs, ", "))
 	}
 	// Emptying first makes the whole disk read as zeros, which the md and
 	// LVM writers rely on for parity and mirrors.
