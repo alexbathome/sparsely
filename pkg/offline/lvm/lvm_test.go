@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alexbathome/sparsely/pkg/offline/md"
 	"github.com/alexbathome/sparsely/pkg/sparsely/spec"
 )
 
@@ -185,11 +186,31 @@ func TestSizeForms(t *testing.T) {
 	}
 }
 
-func TestRejectsMD(t *testing.T) {
-	vg := vgSpec(spec.LV{Name: "a", Size: "4M"})
-	vg.MDs = []string{"md0"}
-	if _, err := Layout(vg, []Device{{W: newSparse(), Size: 64 * spec.MiB}}, Options{}); err == nil || !strings.Contains(err.Error(), "md_pvs are not supported") {
-		t.Errorf("err = %v", err)
+// TestOnMD puts a volume group on an md array and checks that LV data reaches
+// both mirrors.
+func TestOnMD(t *testing.T) {
+	mirrors := []*sparseDev{newSparse(), newSparse()}
+	size := int64(64 * spec.MiB)
+	array, err := md.Create(spec.MD{Name: "md0", Level: 1, Devices: []int{1, 2}},
+		[]md.Device{{RW: mirrors[0], Size: size}, {RW: mirrors[1], Size: size}}, md.Options{Seed: u64(1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	vg := spec.VG{Name: "lab", MDs: []string{"md0"}, LVs: []spec.LV{{Name: "a", Size: "8M"}}}
+	v, err := Create(vg, []Device{{W: array, Size: array.Size()}}, Options{Time: fixedTime, Seed: u64(1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lv := v.LV("a")
+	want := []byte("on both mirrors")
+	if _, err := lv.WriterAt().WriteAt(want, 0); err != nil {
+		t.Fatal(err)
+	}
+	for i, d := range mirrors {
+		got := d.read(md.DataStart+lv.Segments[0].PVOffset, int64(len(want)))
+		if !bytes.Equal(got, want) {
+			t.Errorf("mirror %d = %q, want %q", i, got, want)
+		}
 	}
 }
 

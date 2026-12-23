@@ -127,14 +127,11 @@ var (
 // Layout validates vg against pvs and works out where everything goes without
 // touching any device. Call Write on the result to put it on the devices.
 //
-// pvs must be in the order of vg.PVs. Partition indexes in vg.PVs only say
-// which partition each PV is; the caller resolves them to devices.
+// pvs must be in the order of vg.PVs followed by vg.MDs. The spec only says
+// which partition or md array each PV is; the caller resolves them to devices.
 func Layout(vg spec.VG, pvs []Device, opt Options) (*VG, error) {
-	if len(vg.MDs) > 0 {
-		return nil, fmt.Errorf("lvm %s: md_pvs are not supported offline (md arrays cannot be built without the kernel)", vg.Name)
-	}
-	if len(pvs) == 0 || len(pvs) != len(vg.PVs) {
-		return nil, fmt.Errorf("lvm %s: spec lists %d pvs but %d devices were given", vg.Name, len(vg.PVs), len(pvs))
+	if want := len(vg.PVs) + len(vg.MDs); len(pvs) == 0 || len(pvs) != want {
+		return nil, fmt.Errorf("lvm %s: spec lists %d pvs but %d devices were given", vg.Name, want, len(pvs))
 	}
 	if len(vg.LVs) == 0 {
 		return nil, fmt.Errorf("lvm %s: needs at least one lv", vg.Name)
