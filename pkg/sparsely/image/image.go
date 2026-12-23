@@ -4,8 +4,8 @@
 //
 //	[ disk (Meta.Size bytes) ][ JSON Meta ][ magic (8) | JSON length (8, LE) ]
 //
-// The loop device only covers the disk region, so the trailer never collides
-// with partition tables or filesystems.
+// The trailer follows the disk region, so it never collides with partition
+// tables or filesystems.
 package image
 
 import (

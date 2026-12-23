@@ -241,9 +241,7 @@ func (p Partition) Bytes() int64 {
 	return n
 }
 
-// Validate checks the spec is self-consistent. The server runs it again on
-// every request, so it must be the single gate for anything that ends up in a
-// command line.
+// Validate checks the spec is self-consistent.
 func (s Spec) Validate() error {
 	disk, err := ParseSize(s.Size)
 	if err != nil {
