@@ -2,7 +2,6 @@
 package spec
 
 import (
-	"bytes"
 	"fmt"
 	"io"
 	"regexp"
@@ -199,17 +198,6 @@ func Parse(r io.Reader) (Spec, error) {
 		return Spec{}, err
 	}
 	return s, nil
-}
-
-// YAML renders the spec as YAML.
-func (s Spec) YAML() ([]byte, error) {
-	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(s); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), enc.Close()
 }
 
 // ParseSize parses sizes such as "512M", "1G" or "100MiB" (always binary).

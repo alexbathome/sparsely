@@ -8,7 +8,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/alexbathome/sparsely/pkg/sparsely"
-	"github.com/alexbathome/sparsely/pkg/sparsely/commands/info"
 )
 
 func main() {
@@ -16,7 +15,6 @@ func main() {
 		Use:   "sparsely",
 		Short: "A declarative image layout generator!",
 	}
-	cmd.AddCommand(info.Command())
 	if err := fang.Execute(context.Background(), cmd, sparsely.NoTheme); err != nil {
 		os.Exit(1)
 	}
