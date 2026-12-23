@@ -1,0 +1,24 @@
+size: 10G
+partitions:
+  - {size: 512M, type: raid}
+  - {size: 512M, type: raid}
+  - {size: 512M, type: raid}
+  - {size: 512M, type: raid}
+  - {size: 512M, type: raid}
+  - {size: 512M, type: raid}
+  - {size: 512M, type: raid}
+  - {size: 512M, type: raid}
+  - {size: 512M, type: raid}
+  - {size: 512M, type: raid}
+  - {size: 512M, type: raid}
+  - {size: 512M, type: raid}
+  - {size: 512M, type: raid}
+  - {size: 512M, type: raid}
+  - {size: 512M, type: raid}
+  - {size: 512M, type: raid}
+md:
+  - {name: stripe, level: 0, devices: [1, 2]}
+  - {name: parity4, level: 4, devices: [3, 4, 5]}
+  - {name: parity5, level: 5, devices: [6, 7, 8]}
+  - {name: parity6, level: 6, devices: [9, 10, 11, 12]}
+  - {name: mirrorstripe, level: 10, devices: [13, 14, 15, 16]}

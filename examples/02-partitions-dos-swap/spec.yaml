@@ -1,0 +1,6 @@
+size: 2G
+table: dos
+partitions:
+  - {size: 256M, type: linux, fs: ext4, label: boot}
+  - {size: 256M, type: swap}
+  - {type: linux, fs: xfs, label: root}

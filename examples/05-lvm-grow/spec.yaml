@@ -1,0 +1,10 @@
+size: 8G
+partitions:
+  - {size: 6G, type: lvm}
+lvm:
+  - name: vg0
+    pvs: [1]
+    lvs:
+      - {name: root, size: 1G, grow: true, fs: ext4}
+      - {name: var, size: 1G, fs: ext4}
+      - {name: home, size: 25%VG, fs: ext4}

@@ -1,0 +1,7 @@
+size: 4G
+partitions:
+  - {size: 256M, type: efi, fs: vfat, label: EFI}
+  - {size: 1G, type: raid}
+  - {size: 1G, type: raid}
+md:
+  - {name: root, level: 1, devices: [2, 3], fs: ext4, label: root}

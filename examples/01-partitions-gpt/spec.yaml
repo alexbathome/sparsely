@@ -1,0 +1,6 @@
+size: 4G
+table: gpt
+partitions:
+  - {size: 256M, type: efi, fs: vfat, label: EFI}
+  - {size: 2G, type: linux, fs: ext4, label: root}
+  - {type: linux, fs: ext4, label: data}

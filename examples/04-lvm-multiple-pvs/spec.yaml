@@ -1,0 +1,15 @@
+size: 8G
+partitions:
+  - {size: 2G, type: lvm}
+  - {size: 2G, type: lvm}
+  - {size: 1G, type: lvm}
+lvm:
+  - name: vgdata
+    pvs: [1, 2]
+    lvs:
+      - {name: db, size: 3G, fs: ext4}
+      - {name: logs, size: 100%FREE, fs: xfs}
+  - name: vgscratch
+    pvs: [3]
+    lvs:
+      - {name: scratch, fs: ext4}
