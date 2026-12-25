@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/alexbathome/sparsely/internal/mdtest"
 )
 
 // FuzzBuiltImageComesUp partition-scans a built image and has the kernel
@@ -38,7 +40,7 @@ func FuzzBuiltImageComesUp(f *testing.F) {
 		}
 		arrays := map[string]string{}
 		for _, a := range c.spec.MD {
-			dev := freeArray(t)
+			dev := mdtest.FreeArray(t)
 			args := []string{mdadm, "--assemble", dev}
 			for _, n := range a.Devices {
 				args = append(args, parts[n-1])
