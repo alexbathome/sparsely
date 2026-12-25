@@ -28,6 +28,32 @@ are kept up to date. The image must not be attached or in use while writing.
 
 See [examples](examples/) for specs.
 
+## Editor support
+
+A [JSON Schema](pkg/sparsely/schema/sparsely.schema.json) gives completion, hover
+text and checks in editors that use
+[yaml-language-server](https://github.com/redhat-developer/yaml-language-server),
+such as VS Code (with the YAML extension), Neovim and Helix. Name it on the first
+line of a spec:
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/alexbathome/sparsely/main/pkg/sparsely/schema/sparsely.schema.json
+size: 1G
+```
+
+For the schema of the version you have, save it and use its path instead of the URL:
+
+```sh
+go run ./cmd/sparsely schema > sparsely.schema.json
+```
+
+The schema checks fields one at a time. `build` also checks how they fit together,
+such as whether the partitions fit on the disk.
+
+After changing the spec types, run `go generate ./pkg/sparsely/schema`.
+
+## Using the image
+
 The image is a plain raw disk of exactly `size` bytes:
 
 ```sh
