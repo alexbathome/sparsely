@@ -146,13 +146,13 @@ const (
 )
 
 // Fill copies src to the start of the volume and returns the number of bytes
-// copied. Blocks that already match are not written, which keeps the image
-// sparse. It fails if src is longer than the volume, after filling it.
+// copied. Blocks of the image that already match are not written, which keeps
+// it sparse. It fails if src is longer than the volume, after filling it.
 func (v Volume) Fill(src io.Reader) (int64, error) {
 	if v.Holds != "" {
 		return 0, fmt.Errorf("%s is %s; writing to it would destroy that", v.Name, v.Holds)
 	}
-	buf, old := make([]byte, copySize), make([]byte, copySize)
+	buf := make([]byte, copySize)
 	var done int64
 	for {
 		n, err := io.ReadFull(src, buf)
@@ -160,8 +160,8 @@ func (v Volume) Fill(src io.Reader) (int64, error) {
 			return done, fmt.Errorf("source is larger than %s (%d bytes)", v.Name, v.Size)
 		}
 		if n > 0 {
-			if err := v.update(buf[:n], old[:n], done); err != nil {
-				return done, err
+			if _, err := v.data.WriteAt(buf[:n], done); err != nil {
+				return done, fmt.Errorf("write %s: %w", v.Name, err)
 			}
 			done += int64(n)
 		}
@@ -172,23 +172,6 @@ func (v Volume) Fill(src io.Reader) (int64, error) {
 			return done, fmt.Errorf("read source: %w", err)
 		}
 	}
-}
-
-// update makes the volume hold b at off, writing only the blocks that differ.
-func (v Volume) update(b, old []byte, off int64) error {
-	if n, err := v.data.ReadAt(old, off); n < len(old) {
-		return fmt.Errorf("read %s: %w", v.Name, err)
-	}
-	for i := 0; i < len(b); i += blockSize {
-		end := min(i+blockSize, len(b))
-		if bytes.Equal(b[i:end], old[i:end]) {
-			continue
-		}
-		if _, err := v.data.WriteAt(b[i:end], off+int64(i)); err != nil {
-			return fmt.Errorf("write %s: %w", v.Name, err)
-		}
-	}
-	return nil
 }
 
 // window is a part of a disk, addressed from its own start.
@@ -210,9 +193,28 @@ func (w window) ReadAt(p []byte, off int64) (int, error) {
 	return w.d.ReadAt(p, w.start+off)
 }
 
+// WriteAt writes only the blocks that differ from what the disk holds. The
+// comparison belongs here, below md and LVM, where each copy of the data and
+// each parity block is seen by itself.
 func (w window) WriteAt(p []byte, off int64) (int, error) {
 	if !w.inside(len(p), off) {
 		return 0, errOutside
 	}
-	return w.d.WriteAt(p, w.start+off)
+	off += w.start
+	old := make([]byte, len(p))
+	if n, err := w.d.ReadAt(old, off); n < len(old) {
+		return 0, fmt.Errorf("read back: %w", err)
+	}
+	for done := 0; done < len(p); {
+		pos := off + int64(done)
+		// Blocks are aligned on the disk, so that holes in it stay whole.
+		end := min(done+int(blockSize-pos%blockSize), len(p))
+		if !bytes.Equal(p[done:end], old[done:end]) {
+			if n, err := w.d.WriteAt(p[done:end], pos); err != nil {
+				return done + n, err
+			}
+		}
+		done = end
+	}
+	return len(p), nil
 }

@@ -186,3 +186,55 @@ func TestFillStaysSparse(t *testing.T) {
 		t.Errorf("writing zeros grew the image from %d to %d bytes", before, after)
 	}
 }
+
+// TestFillAlignsMirrors checks the whole path: Fill must not trust that a block
+// matching on one copy matches on the others.
+func TestFillAlignsMirrors(t *testing.T) {
+	const content = "the same on both"
+	for _, name := range []string{"onmd/root", "vg/r1", "vg/r10"} {
+		t.Run(name, func(t *testing.T) {
+			path := buildImage(t, layout)
+			f, vols := open(t, path)
+			fill := func() {
+				t.Helper()
+				v, err := volume.Lookup(vols, name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := v.Fill(strings.NewReader(content)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			offsets := func() []int64 {
+				t.Helper()
+				raw, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var out []int64
+				for at := 0; ; {
+					i := bytes.Index(raw[at:], []byte(content))
+					if i < 0 {
+						return out
+					}
+					out = append(out, int64(at+i))
+					at += i + 1
+				}
+			}
+			fill()
+			copies := offsets()
+			if len(copies) != 2 {
+				t.Fatalf("content is at %v, want two copies", copies)
+			}
+			for _, off := range copies {
+				if _, err := f.WriteAt(make([]byte, len(content)), off); err != nil {
+					t.Fatal(err)
+				}
+				fill()
+				if got := offsets(); !slices.Equal(got, copies) {
+					t.Errorf("copies after losing the one at %d and writing again: got %v, want %v", off, got, copies)
+				}
+			}
+		})
+	}
+}
