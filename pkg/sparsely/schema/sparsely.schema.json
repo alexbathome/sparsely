@@ -1,0 +1,256 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/alexbathome/sparsely/main/pkg/sparsely/schema/sparsely.schema.json",
+  "properties": {
+    "size": {
+      "multipleOf": 1048576,
+      "maximum": 1099511627776,
+      "minimum": 1048576,
+      "pattern": "^0*[1-9][0-9]*[KMGT]?(i?B)?$",
+      "description": "Size of the disk image, such as 8G or 512MiB. Units are binary, and it must be a multiple of 1MiB.",
+      "type": [
+        "string",
+        "integer"
+      ]
+    },
+    "table": {
+      "type": "string",
+      "enum": [
+        "gpt",
+        "dos"
+      ],
+      "description": "Partition table format. The default is gpt. A dos table holds at most 4 partitions."
+    },
+    "uuid": {
+      "minimum": 1,
+      "pattern": "^[0-9A-Fa-f]{8}((-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})?$",
+      "description": "Identifier of the disk: a UUID for a gpt table, 8 hexadecimal digits for a dos table. Random by default.",
+      "type": [
+        "string",
+        "number"
+      ]
+    },
+    "partitions": {
+      "items": {
+        "properties": {
+          "size": {
+            "multipleOf": 1048576,
+            "maximum": 1099511627776,
+            "minimum": 1048576,
+            "pattern": "^0*[1-9][0-9]*[KMGT]?(i?B)?$",
+            "description": "Size of the partition, such as 512M, in multiples of 1MiB. Only the last partition may omit it, to take the rest of the disk.",
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "linux",
+              "efi",
+              "lvm",
+              "swap",
+              "raid",
+              "bios"
+            ],
+            "description": "What the partition is for. Use raid for members of an md array, lvm for physical volumes, and bios for the boot partition that GRUB needs to boot a gpt disk by BIOS."
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Mark the partition that an MBR boot loader starts. Only for a dos table, and for at most one partition."
+          },
+          "name": {
+            "maxLength": 36,
+            "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]*$",
+            "description": "Name of the partition, which Linux calls PARTLABEL. Only for a gpt table.",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "uuid": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$",
+            "description": "UUID of the partition, which Linux calls PARTUUID. Only for a gpt table. Random by default."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type"
+        ]
+      },
+      "type": "array",
+      "maxItems": 128,
+      "description": "Partitions in disk order. Arrays and volume groups refer to them by position, counting from 1."
+    },
+    "md": {
+      "items": {
+        "properties": {
+          "name": {
+            "minimum": 0,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$",
+            "description": "Name of the array, unique among arrays.",
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "level": {
+            "type": "integer",
+            "enum": [
+              0,
+              1,
+              4,
+              5,
+              6,
+              10
+            ],
+            "description": "RAID level. Levels 0, 1 and 10 need at least 2 devices, 4 and 5 need 3, and 6 needs 4."
+          },
+          "devices": {
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": "array",
+            "minItems": 2,
+            "uniqueItems": true,
+            "description": "Positions, counting from 1, of the raid partitions that make up the array."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "level",
+          "devices"
+        ]
+      },
+      "type": "array",
+      "description": "md (mdadm) arrays built from partitions of type raid."
+    },
+    "lvm": {
+      "items": {
+        "properties": {
+          "name": {
+            "minimum": 0,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$",
+            "description": "Name of the volume group, unique among volume groups.",
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "pvs": {
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "type": "array",
+            "uniqueItems": true,
+            "description": "Positions, counting from 1, of the lvm partitions to use as physical volumes."
+          },
+          "md_pvs": {
+            "items": {
+              "minimum": 0,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$",
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": "array",
+            "uniqueItems": true,
+            "description": "Names of the md arrays to use as physical volumes."
+          },
+          "lvs": {
+            "items": {
+              "properties": {
+                "name": {
+                  "minimum": 0,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$",
+                  "description": "Name of the logical volume, unique within its volume group.",
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                },
+                "size": {
+                  "multipleOf": 1048576,
+                  "maximum": 1099511627776,
+                  "minimum": 1048576,
+                  "pattern": "^(0*[1-9][0-9]*[KMGT]?(i?B)?|([1-9][0-9]?|100)%(FREE|VG))$",
+                  "description": "Size of the volume: absolute (10G), a share of the volume group (50%VG) or a share of its free space (100%FREE). Only the last volume may omit it, to take all remaining space.",
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                },
+                "grow": {
+                  "type": "boolean",
+                  "description": "Extend the volume beyond its size into any space left once every volume exists. At most one volume per group may grow, not alongside volumes sized by free space, and not a RAID volume."
+                },
+                "raid": {
+                  "properties": {
+                    "level": {
+                      "type": "string",
+                      "enum": [
+                        "raid0",
+                        "raid1",
+                        "raid5",
+                        "raid6",
+                        "raid10"
+                      ],
+                      "description": "RAID level."
+                    },
+                    "stripes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Number of data stripes. By default raid0, raid5 and raid6 use every physical volume, and raid10 uses 2 stripes. Not for raid1."
+                    },
+                    "mirrors": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Number of extra copies of the data, 1 by default. Only for raid1 and raid10, and raid10 allows only 1."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "level"
+                  ],
+                  "description": "Make this a RAID volume across the physical volumes of its group."
+                }
+              },
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "name"
+              ]
+            },
+            "type": "array",
+            "minItems": 1,
+            "description": "Logical volumes, in the order they are created."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "lvs"
+        ]
+      },
+      "type": "array",
+      "description": "LVM volume groups built from partitions of type lvm and md arrays."
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "size"
+  ],
+  "title": "sparsely spec",
+  "description": "The layout of a disk image built by sparsely."
+}
