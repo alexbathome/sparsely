@@ -198,6 +198,9 @@ func openVG(name string, s *section, byUUID map[string]Found) (*VG, error) {
 			key, step = "raid0_lvs", 1
 		}
 		names := seg.list(key)
+		if len(names) == 0 || len(names)%step != 0 {
+			return nil, fmt.Errorf("lv %s: %d sub volumes do not make a %s volume", n, len(names), kind)
+		}
 		for i, v := range names {
 			sub, _ := v.(string)
 			part := all[sub]
