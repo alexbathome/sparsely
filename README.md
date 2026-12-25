@@ -6,12 +6,12 @@ Describe a disk in YAML and sparsely writes it into a sparse file. No root, loop
 devices or device-mapper are needed.
 
 ```sh
-go run ./cmd/sparsely build -f example.yaml -o disk.img --skip-filesystems
+go run ./cmd/sparsely build -f example.yaml -o disk.img
 ```
 
 It writes GPT and DOS partition tables, md arrays and LVM (linear and raid
-logical volumes). `build` does not make filesystems or swap: a spec that asks
-for them is refused unless `--skip-filesystems` leaves those volumes empty.
+logical volumes). It does not make filesystems or swap areas: `build` leaves
+every volume empty, for you to fill.
 
 ## Filling volumes
 

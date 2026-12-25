@@ -19,29 +19,23 @@ import (
 func Command() *cobra.Command {
 	var specPath, output string
 	var force bool
-	var opt offline.Options
 	cmd := &cobra.Command{
 		Use:   "build",
 		Short: "Build the sparse image",
-		Args:  cobra.NoArgs,
+		Long: "Writes the partition table, md arrays and LVM volumes of a spec into a sparse image. " +
+			"The volumes are left empty: fill them with `sparsely write`.",
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			sp, err := readSpec(specPath, cmd.InOrStdin())
 			if err != nil {
 				return err
 			}
-			if err := write(output, force, sp, opt); err != nil {
-				return err
-			}
-			for _, v := range offline.Filesystems(sp) {
-				fmt.Fprintf(cmd.ErrOrStderr(), "left empty: %s\n", v)
-			}
-			return nil
+			return write(output, force, sp)
 		},
 	}
 	cmd.Flags().StringVarP(&specPath, "file", "f", "", "layout spec (YAML), or - for stdin")
 	cmd.Flags().StringVarP(&output, "output", "o", "", "image file to create")
 	cmd.Flags().BoolVar(&force, "force", false, "overwrite the output file if it exists")
-	cmd.Flags().BoolVar(&opt.SkipFilesystems, "skip-filesystems", false, "build the layout and leave filesystems and swap empty")
 	for _, name := range []string{"file", "output"} {
 		if err := cmd.MarkFlagRequired(name); err != nil {
 			panic(err) // the flag is defined above
@@ -64,7 +58,7 @@ func readSpec(path string, stdin io.Reader) (spec.Spec, error) {
 
 // write builds into a temporary file next to output and moves it into place,
 // so that a failure leaves whatever was at output untouched.
-func write(output string, force bool, sp spec.Spec, opt offline.Options) (err error) {
+func write(output string, force bool, sp spec.Spec) (err error) {
 	if !force {
 		if _, err := os.Lstat(output); !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("%s already exists (use --force to overwrite it)", output)
@@ -81,7 +75,7 @@ func write(output string, force bool, sp spec.Spec, opt offline.Options) (err er
 			_ = os.Remove(tmp.Name())
 		}
 	}()
-	if err := offline.Image(tmp, sp, opt); err != nil {
+	if err := offline.Image(tmp, sp); err != nil {
 		return err
 	}
 	if err := tmp.Chmod(0o644); err != nil {

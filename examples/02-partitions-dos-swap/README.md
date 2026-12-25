@@ -10,18 +10,18 @@ An MBR (DOS) disk with boot, swap and root partitions.
 size: 2G
 table: dos
 partitions:
-  - {size: 256M, type: linux, fs: ext4, label: boot}
+  - {size: 256M, type: linux}
   - {size: 256M, type: swap}
-  - {type: linux, fs: xfs, label: root}
+  - {type: linux}
 ```
 
 ## How it's done
 
 - `table: dos` allows at most 4 partitions.
-- `type: swap` takes no `fs`. It cannot take a `label` either: validation currently requires an `fs` for any label.
+- `type: swap` sets the partition type code only. Make the swap area with `mkswap` in a file and copy it in with `sparsely write`.
 
-**Status:** `sparsely build` writes the partition table. It cannot write filesystems or swap yet, so pass `--skip-filesystems` to leave them empty:
+Build it, then fill the empty partitions `p1` to `p3` with [`sparsely write`](../../README.md#filling-volumes):
 
 ```sh
-go run ./cmd/sparsely build -f examples/02-partitions-dos-swap/spec.yaml -o disk.img --skip-filesystems
+go run ./cmd/sparsely build -f examples/02-partitions-dos-swap/spec.yaml -o disk.img
 ```

@@ -1,6 +1,6 @@
 size: 8G
 partitions:
-  - {size: 256M, type: efi, fs: vfat, label: EFI}
+  - {size: 256M, type: efi}
   - {size: 1G, type: raid}
   - {size: 1G, type: raid}
   - {size: 1G, type: raid}
@@ -13,9 +13,9 @@ lvm:
   - name: vgsys
     md_pvs: [mirror]
     lvs:
-      - {name: root, fs: ext4}
+      - {name: root}
   - name: vgdata
     md_pvs: [parity]
     lvs:
-      - {name: data, size: 75%VG, fs: xfs}
-      - {name: backup, fs: ext4}
+      - {name: data, size: 75%VG}
+      - {name: backup}

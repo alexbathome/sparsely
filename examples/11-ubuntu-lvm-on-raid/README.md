@@ -6,7 +6,7 @@ As [10-ubuntu-efi](../10-ubuntu-efi/), with the root filesystem on a logical vol
 size: 10G
 table: gpt
 partitions:
-  - {size: 512M, type: efi, fs: vfat, label: ESP}
+  - {size: 512M, type: efi}
   - {size: 4608M, type: raid}
   - {size: 4608M, type: raid}
 md:
@@ -15,8 +15,8 @@ lvm:
   - name: vg0
     md_pvs: [system]
     lvs:
-      - {name: root, size: 4G, fs: ext4, label: cloudimg-rootfs}
-      - {name: data, fs: ext4, label: data}
+      - {name: root, size: 4G}
+      - {name: data}
 ```
 
 Both mirrors are on one virtual disk, so this shows the layout rather than protecting against a disk failure.

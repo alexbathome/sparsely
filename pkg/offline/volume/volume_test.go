@@ -81,7 +81,7 @@ func buildImage(t *testing.T, y string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := build.Image(f, s, build.Options{SkipFilesystems: true}); err != nil {
+	if err := build.Image(f, s); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.Close(); err != nil {

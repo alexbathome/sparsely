@@ -25,9 +25,9 @@ import (
 const real = `
 size: 600M
 partitions:
-  - {size: 40M, type: efi, fs: vfat}
+  - {size: 40M, type: efi}
   - {size: 16M, type: swap}
-  - {size: 32M, type: linux, fs: ext4}
+  - {size: 32M, type: linux}
   - {size: 32M, type: raid}
   - {size: 32M, type: raid}
   - {size: 32M, type: raid}
