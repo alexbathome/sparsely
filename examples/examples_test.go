@@ -126,7 +126,7 @@ func build(t *testing.T, s spec.Spec) (map[string]int64, error) {
 			pvs = append(pvs, lvm.Device{W: f, Size: size})
 		}
 		for _, name := range vg.MDs {
-			pvs = append(pvs, lvm.Device{W: arrays[name], Size: arrays[name].Size()})
+			pvs = append(pvs, lvm.Device{W: arrays[name], Size: arrays[name].Size(), StripeWidth: arrays[name].StripeWidth()})
 		}
 		v, err := lvm.Create(vg, pvs, lvm.Options{})
 		if err != nil {

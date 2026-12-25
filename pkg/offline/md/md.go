@@ -71,6 +71,28 @@ type Array struct {
 // Size is the capacity of the array in bytes.
 func (a *Array) Size() int64 { return a.size }
 
+// StripeWidth is how much data one full stripe holds, in bytes: the I/O size
+// the kernel reports as optimal for the array. It is zero for RAID 1, which
+// has no stripes.
+func (a *Array) StripeWidth() int64 {
+	n := int64(len(a.members))
+	switch a.level {
+	case 0:
+		return a.chunk * n
+	case 4, 5:
+		return a.chunk * (n - 1)
+	case 6:
+		return a.chunk * (n - 2)
+	case 10:
+		// Two copies on an odd number of members only line up every two rows.
+		if n%2 == 0 {
+			n /= 2
+		}
+		return a.chunk * n
+	}
+	return 0
+}
+
 // Create writes the superblocks of the array described by cfg onto devs, which
 // are in the order of cfg.Devices.
 func Create(cfg spec.MD, devs []Device, opt Options) (*Array, error) {

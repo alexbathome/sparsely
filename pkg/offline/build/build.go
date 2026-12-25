@@ -59,7 +59,7 @@ func Image(f *os.File, s spec.Spec) error {
 			pvs = append(pvs, lvm.Device{W: p, Size: p.size})
 		}
 		for _, name := range vg.MDs {
-			pvs = append(pvs, lvm.Device{W: arrays[name], Size: arrays[name].Size()})
+			pvs = append(pvs, lvm.Device{W: arrays[name], Size: arrays[name].Size(), StripeWidth: arrays[name].StripeWidth()})
 		}
 		if _, err := lvm.Create(vg, pvs, lvm.Options{}); err != nil {
 			return err
