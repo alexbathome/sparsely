@@ -8,14 +8,14 @@ package build
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/alexbathome/sparsely/internal/mdtest"
 )
 
 func command(t *testing.T, args ...string) string {
@@ -27,19 +27,6 @@ func command(t *testing.T, args ...string) string {
 		t.Fatalf("%s: %v\n%s%s", strings.Join(args, " "), err, &stdout, &stderr)
 	}
 	return strings.TrimSpace(stdout.String())
-}
-
-// freeArray returns an md device path whose number is unused. Left to pick one,
-// mdadm can choose a stopped device that the kernel has not yet removed.
-func freeArray(t *testing.T) string {
-	t.Helper()
-	for n := 200; n < 512; n++ {
-		if _, err := os.Stat(fmt.Sprintf("/sys/block/md%d", n)); errors.Is(err, fs.ErrNotExist) {
-			return fmt.Sprintf("/dev/md%d", n)
-		}
-	}
-	t.Fatal("no free md device number")
-	return ""
 }
 
 func TestImageComesUp(t *testing.T) {
@@ -79,7 +66,7 @@ func TestImageComesUp(t *testing.T) {
 	}
 	deactivate()
 
-	array := freeArray(t)
+	array := mdtest.FreeArray(t)
 	command(t, "mdadm", "--assemble", array, loop+"p2", loop+"p3")
 	t.Cleanup(deactivate)
 	command(t, "udevadm", "settle")
