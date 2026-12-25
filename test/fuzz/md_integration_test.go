@@ -4,16 +4,16 @@ package fuzz_test
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/alexbathome/sparsely/internal/mdtest"
 )
 
 // stopHolders stops any array udev assembled by itself from our loop devices.
@@ -31,19 +31,6 @@ func stopHolders(t *testing.T, loops []string) {
 			}
 		}
 	}
-}
-
-// freeArray returns an md device path whose number is unused. Left to pick one,
-// mdadm can choose a stopped device that the kernel has not yet removed.
-func freeArray(t *testing.T) string {
-	t.Helper()
-	for n := 200; n < 512; n++ {
-		if _, err := os.Stat(fmt.Sprintf("/sys/block/md%d", n)); errors.Is(err, fs.ErrNotExist) {
-			return fmt.Sprintf("/dev/md%d", n)
-		}
-	}
-	t.Fatal("no free md device number")
-	return ""
 }
 
 // stopArray stops dev if it got as far as existing, so that a create or
@@ -101,7 +88,7 @@ func FuzzMdadmParity(f *testing.F) {
 			loops = append(loops, attach(t, p))
 		}
 		stopHolders(t, loops)
-		dev := freeArray(t)
+		dev := mdtest.FreeArray(t)
 		args := []string{bin, "--create", dev, "--run", "--quiet", "--metadata=1.2", "--assume-clean",
 			"--bitmap=none", "--data-offset=1M", "--level=" + strconv.Itoa(c.level),
 			"--raid-devices=" + strconv.Itoa(len(loops))}
@@ -160,7 +147,7 @@ func FuzzKernelReadsMD(f *testing.F) {
 			loops = append(loops, attach(t, m.file(t, dir, fmt.Sprintf("m%d.img", i))))
 		}
 		stopHolders(t, loops)
-		dev := freeArray(t)
+		dev := mdtest.FreeArray(t)
 		t.Cleanup(func() { stopArray(t, bin, dev) })
 		if out, err := try(append([]string{bin, "--assemble", dev}, loops...)...); err != nil {
 			t.Fatalf("the kernel refuses %v: %v\n%s", c, err, out)
