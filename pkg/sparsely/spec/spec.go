@@ -30,6 +30,9 @@ const (
 	TypeLVM   = "lvm"
 	TypeSwap  = "swap"
 	TypeRAID  = "raid"
+	// TypeBIOS is where GRUB keeps its core image on a GPT disk that boots by
+	// BIOS. It never holds a filesystem.
+	TypeBIOS = "bios"
 )
 
 // Spec is the layout of a disk image.
@@ -62,6 +65,9 @@ type Raid struct {
 type Partition struct {
 	Size string `yaml:"size,omitempty" json:"size,omitempty"`
 	Type string `yaml:"type" json:"type"`
+	// Active is the DOS boot flag, which tells the boot code in the MBR which
+	// partition to go on with.
+	Active bool `yaml:"active,omitempty" json:"active,omitempty"`
 }
 
 // VG is an LVM volume group built from lvm-typed partitions (PVs, by 1-based
@@ -297,13 +303,27 @@ func (s Spec) Validate() error {
 
 	// 1MiB for the partition table/alignment up front, 1MiB for the GPT backup.
 	used := int64(2 * MiB)
+	active := 0
 	for i, p := range s.Partitions {
 		n := i + 1
 		last := n == len(s.Partitions)
 		switch p.Type {
 		case TypeLinux, TypeEFI, TypeLVM, TypeSwap, TypeRAID:
+		case TypeBIOS:
+			if s.Table == TableDOS {
+				return fmt.Errorf("partition %d: type bios is for gpt; a dos table leaves room for the boot loader before the first partition", n)
+			}
 		default:
-			return fmt.Errorf("partition %d: unknown type %q (want linux, efi, lvm, swap or raid)", n, p.Type)
+			return fmt.Errorf("partition %d: unknown type %q (want linux, efi, bios, lvm, swap or raid)", n, p.Type)
+		}
+		if p.Active {
+			if s.Table != TableDOS {
+				return fmt.Errorf("partition %d: only a dos table has an active partition", n)
+			}
+			if active != 0 {
+				return fmt.Errorf("partition %d: partition %d is already active", n, active)
+			}
+			active = n
 		}
 		if p.Size == "" {
 			if !last {
