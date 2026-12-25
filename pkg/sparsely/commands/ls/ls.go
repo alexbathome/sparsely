@@ -2,18 +2,18 @@
 package ls
 
 import (
-	"fmt"
 	"os"
-	"text/tabwriter"
 
 	"github.com/spf13/cobra"
 
 	"github.com/alexbathome/sparsely/pkg/offline/volume"
+	"github.com/alexbathome/sparsely/pkg/sparsely/commands/internal/cli"
 )
 
 // Command returns the ls subcommand.
 func Command() *cobra.Command {
-	return &cobra.Command{
+	var asJSON bool
+	cmd := &cobra.Command{
 		Use:   "ls IMAGE",
 		Short: "List the partitions, arrays and volumes of an image",
 		Args:  cobra.ExactArgs(1),
@@ -31,16 +31,9 @@ func Command() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-			fmt.Fprintln(w, "NAME\tBYTES\tHOLDS")
-			for _, v := range vols {
-				holds := v.Holds
-				if holds == "" {
-					holds = "-"
-				}
-				fmt.Fprintf(w, "%s\t%d\t%s\n", v.Name, v.Size, holds)
-			}
-			return w.Flush()
+			return cli.PrintVolumes(cmd.OutOrStdout(), vols, asJSON)
 		},
 	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print a JSON array of objects with name, bytes and, if the volume is not writable, holds")
+	return cmd
 }

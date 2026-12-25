@@ -18,7 +18,7 @@ every volume empty, for you to fill.
 Make a filesystem in a file with the usual tools, then copy it into a volume:
 
 ```sh
-go run ./cmd/sparsely ls disk.img                  # volumes and their sizes
+go run ./cmd/sparsely ls disk.img                  # volumes and their sizes; --json for scripts
 truncate -s <BYTES> root.fs && mkfs.ext4 -d rootdir root.fs
 go run ./cmd/sparsely write disk.img vg0/root root.fs
 ```
