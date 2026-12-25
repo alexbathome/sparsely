@@ -238,3 +238,51 @@ func TestFillAlignsMirrors(t *testing.T) {
 		})
 	}
 }
+
+// TestFillReplacesContents writes a short source over a full volume: nothing
+// of the old contents may remain, nor the space they took.
+func TestFillReplacesContents(t *testing.T) {
+	path := buildImage(t, layout)
+	_, vols := open(t, path)
+	used := func() int64 {
+		t.Helper()
+		var st syscall.Stat_t
+		if err := syscall.Stat(path, &st); err != nil {
+			t.Fatal(err)
+		}
+		return st.Blocks * 512
+	}
+	for _, name := range writable {
+		t.Run(name, func(t *testing.T) {
+			v, err := volume.Lookup(vols, name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := used()
+			if _, err := v.Fill(bytes.NewReader(bytes.Repeat([]byte{0xa5}, int(v.Size)))); err != nil {
+				t.Fatal(err)
+			}
+			const content = "short"
+			n, err := v.Fill(strings.NewReader(content))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n != int64(len(content)) {
+				t.Errorf("Fill: got %d bytes, want %d", n, len(content))
+			}
+			got := make([]byte, v.Size)
+			if _, err := v.ReadAt(got, 0); err != nil {
+				t.Fatal(err)
+			}
+			want := make([]byte, v.Size)
+			copy(want, content)
+			if !bytes.Equal(got, want) {
+				t.Error("old contents are left after the new ones")
+			}
+			// A block for the content on each copy or parity member.
+			if grown := used() - before; grown > 64<<10 {
+				t.Errorf("the image still uses %d more bytes than before", grown)
+			}
+		})
+	}
+}
