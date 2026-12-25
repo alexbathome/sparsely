@@ -172,3 +172,39 @@ func TestExamine(t *testing.T) {
 		})
 	}
 }
+
+// TestWriteAtAlignsMirrors writes to arrays whose copies differ, as they do
+// after mdadm --assume-clean or lvcreate --nosync on used devices.
+func TestWriteAtAlignsMirrors(t *testing.T) {
+	for _, tt := range []struct{ level, devs int }{{1, 2}, {1, 3}, {10, 2}, {10, 3}, {10, 4}} {
+		t.Run(fmt.Sprintf("raid%d_%d", tt.level, tt.devs), func(t *testing.T) {
+			a, _ := newArray(t, tt.level, tt.devs)
+			want := bytes.Repeat([]byte{7}, 3*testChunk)
+			// Only the first copy already holds what is about to be written.
+			_, err := a.each(want, 0, func(b []byte, loc location) error {
+				return a.writeMember(loc.data[0], b, a.copyOffset(loc, 0))
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := a.WriteAt(want, 0); err != nil {
+				t.Fatal(err)
+			}
+			_, err = a.each(want, 0, func(b []byte, loc location) error {
+				for i, m := range loc.data {
+					got := make([]byte, len(b))
+					if err := a.readMember(m, got, a.copyOffset(loc, i)); err != nil {
+						return err
+					}
+					if !bytes.Equal(got, b) {
+						t.Errorf("copy %d, on member %d, does not hold what was written", i, m)
+					}
+				}
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

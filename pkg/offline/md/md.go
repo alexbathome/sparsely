@@ -325,19 +325,34 @@ func (a *Array) ReadAt(p []byte, off int64) (int, error) {
 
 // WriteAt implements io.WriterAt on the array. Bytes that already hold the
 // wanted value are not rewritten, so writing zeros keeps the image sparse.
+//
+// Every copy of a mirror is compared by itself: arrays made without an initial
+// sync can hold copies that differ where nothing was written. Parity is
+// updated rather than recomputed, as the kernel does, so parity that was wrong
+// before stays wrong.
 func (a *Array) WriteAt(p []byte, off int64) (int, error) {
 	return a.each(p, off, func(b []byte, loc location) error {
 		old := make([]byte, len(b))
 		if err := a.readMember(loc.data[0], old, a.copyOffset(loc, 0)); err != nil {
 			return err
 		}
-		if bytes.Equal(old, b) {
-			return nil
-		}
+		have := slices.Clone(old)
 		for i, m := range loc.data {
-			if err := a.writeMember(m, b, a.copyOffset(loc, i)); err != nil {
+			off := a.copyOffset(loc, i)
+			if i > 0 {
+				if err := a.readMember(m, have, off); err != nil {
+					return err
+				}
+			}
+			if bytes.Equal(have, b) {
+				continue
+			}
+			if err := a.writeMember(m, b, off); err != nil {
 				return err
 			}
+		}
+		if bytes.Equal(old, b) {
+			return nil // parity does not change
 		}
 		delta := slices.Clone(old)
 		for i := range delta {
