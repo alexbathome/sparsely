@@ -8,14 +8,14 @@ import (
 const good = `
 size: 1G
 partitions:
-  - {size: 100M, type: efi, fs: vfat, label: EFI}
-  - {size: 200M, type: linux, fs: ext4, label: root}
+  - {size: 100M, type: efi}
+  - {size: 200M, type: linux}
   - {type: lvm}
 lvm:
   - name: vg0
     pvs: [3]
     lvs:
-      - {name: data, size: 100M, fs: xfs}
+      - {name: data, size: 100M}
       - {name: rest}
 `
 
@@ -37,16 +37,16 @@ func TestInvalid(t *testing.T) {
 		"too big partitions": "size: 10M\npartitions:\n  - {size: 10M, type: linux}\n",
 		"middle rest":        "size: 1G\npartitions:\n  - {type: linux}\n  - {size: 10M, type: linux}\n",
 		"bad type":           "size: 1G\npartitions:\n  - {size: 10M, type: ntfs}\n",
-		"lvm with fs":        "size: 1G\npartitions:\n  - {size: 10M, type: lvm, fs: ext4}\n",
+		"partition fs":       "size: 1G\npartitions:\n  - {size: 10M, type: linux, fs: ext4}\n",
+		"partition label":    "size: 1G\npartitions:\n  - {size: 10M, type: linux, label: root}\n",
+		"md fs":              "size: 1G\npartitions:\n  - {size: 10M, type: raid}\n  - {size: 10M, type: raid}\nmd:\n  - {name: a, level: 1, devices: [1, 2], fs: ext4}\n",
+		"lv fs":              "size: 1G\npartitions:\n  - {size: 10M, type: lvm}\nlvm:\n  - {name: v, pvs: [1], lvs: [{name: a, fs: ext4}]}\n",
 		"pv not lvm":         "size: 1G\npartitions:\n  - {size: 10M, type: linux}\nlvm:\n  - {name: v, pvs: [1], lvs: [{name: a}]}\n",
 		"pv out of range":    "size: 1G\nlvm:\n  - {name: v, pvs: [1], lvs: [{name: a}]}\n",
-		"option injection":   "size: 1G\npartitions:\n  - {size: 10M, type: linux, fs: ext4, label: -x}\n",
-		"label too long":     "size: 1G\npartitions:\n  - {size: 10M, type: efi, fs: vfat, label: ABCDEFGHIJKL}\n",
 		"vg name":            "size: 1G\npartitions:\n  - {size: 10M, type: lvm}\nlvm:\n  - {name: '../x', pvs: [1], lvs: [{name: a}]}\n",
 		"md wrong part type": "size: 1G\npartitions:\n  - {size: 10M, type: linux}\n  - {size: 10M, type: linux}\nmd:\n  - {name: a, level: 1, devices: [1, 2]}\n",
 		"md too few":         "size: 1G\npartitions:\n  - {size: 10M, type: raid}\nmd:\n  - {name: a, level: 5, devices: [1]}\n",
 		"md bad level":       "size: 1G\npartitions:\n  - {size: 10M, type: raid}\n  - {size: 10M, type: raid}\nmd:\n  - {name: a, level: 3, devices: [1, 2]}\n",
-		"md pv has fs":       "size: 1G\npartitions:\n  - {size: 10M, type: raid}\n  - {size: 10M, type: raid}\nmd:\n  - {name: a, level: 1, devices: [1, 2], fs: ext4}\nlvm:\n  - {name: v, md_pvs: [a], lvs: [{name: x}]}\n",
 		"md_pv unknown":      "size: 1G\nlvm:\n  - {name: v, md_pvs: [nope], lvs: [{name: x}]}\n",
 		"raid1 one pv":       "size: 1G\npartitions:\n  - {size: 10M, type: lvm}\nlvm:\n  - {name: v, pvs: [1], lvs: [{name: x, size: 1M, raid: {level: raid1}}]}\n",
 		"raid5 two pvs":      "size: 1G\npartitions:\n  - {size: 10M, type: lvm}\n  - {size: 10M, type: lvm}\nlvm:\n  - {name: v, pvs: [1, 2], lvs: [{name: x, size: 1M, raid: {level: raid5}}]}\n",

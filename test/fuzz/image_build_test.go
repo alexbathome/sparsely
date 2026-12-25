@@ -111,7 +111,7 @@ func buildImage(t *testing.T, c diskCase) string {
 	if _, err := f.WriteString(strings.Repeat("stale", 1000)); err != nil {
 		t.Fatal(err)
 	}
-	if err := build.Image(f, c.spec, build.Options{SkipFilesystems: true}); err != nil {
+	if err := build.Image(f, c.spec); err != nil {
 		if rejected(err) {
 			t.Skipf("does not fit: %v", err)
 		}

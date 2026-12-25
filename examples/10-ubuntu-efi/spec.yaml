@@ -1,6 +1,5 @@
 size: 5G
 table: gpt
 partitions:
-  - {size: 512M, type: efi, fs: vfat, label: ESP}
-  # The label is what the Ubuntu cloud rootfs mounts in its fstab.
-  - {type: linux, fs: ext4, label: cloudimg-rootfs}
+  - {size: 512M, type: efi}
+  - {type: linux}

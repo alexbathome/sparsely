@@ -16,12 +16,12 @@ lvm:
   - name: vgdata
     pvs: [1, 2]
     lvs:
-      - {name: db, size: 3G, fs: ext4}
-      - {name: logs, size: 100%FREE, fs: xfs}
+      - {name: db, size: 3G}
+      - {name: logs, size: 100%FREE}
   - name: vgscratch
     pvs: [3]
     lvs:
-      - {name: scratch, fs: ext4}
+      - {name: scratch}
 ```
 
 ## How it's done
@@ -46,8 +46,8 @@ lvm:
 go run ./cmd/lvmimg -spec examples/04-lvm-multiple-pvs/spec.yaml -dir "$(mktemp -d)"
 ```
 
-It also writes marker bytes into each LV, for acceptance testing. To build the whole disk, partition table included, use `sparsely build`; filesystems cannot be written yet:
+It also writes marker bytes into each LV, for acceptance testing. To build the whole disk, partition table included, use `sparsely build`, then fill the volumes with [`sparsely write`](../../README.md#filling-volumes):
 
 ```sh
-go run ./cmd/sparsely build -f examples/04-lvm-multiple-pvs/spec.yaml -o disk.img --skip-filesystems
+go run ./cmd/sparsely build -f examples/04-lvm-multiple-pvs/spec.yaml -o disk.img
 ```

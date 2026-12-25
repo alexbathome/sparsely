@@ -77,7 +77,7 @@ build_layout() {
 	work=$(mktemp -d "$(dirname "$image")/.sparsely-example.XXXXXX")
 	trap 'rm -rf "$work"' EXIT
 	step "building the layout"
-	sparsely build -f "$(realpath "$1")" -o "$image" --skip-filesystems --force
+	sparsely build -f "$(realpath "$1")" -o "$image" --force
 }
 
 # volume_bytes NAME is the size of a volume of the image.

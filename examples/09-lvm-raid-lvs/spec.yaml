@@ -8,7 +8,7 @@ lvm:
   - name: vg0
     pvs: [1, 2, 3, 4]
     lvs:
-      - {name: mirrored, size: 256M, raid: {level: raid1}, fs: ext4}
-      - {name: striped, size: 512M, raid: {level: raid0, stripes: 4}, fs: ext4}
-      - {name: parity, size: 512M, raid: {level: raid5}, fs: xfs}
-      - {name: both, size: 512M, raid: {level: raid10, stripes: 2, mirrors: 1}, fs: ext4}
+      - {name: mirrored, size: 256M, raid: {level: raid1}}
+      - {name: striped, size: 512M, raid: {level: raid0, stripes: 4}}
+      - {name: parity, size: 512M, raid: {level: raid5}}
+      - {name: both, size: 512M, raid: {level: raid10, stripes: 2, mirrors: 1}}

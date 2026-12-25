@@ -76,7 +76,7 @@ func FuzzParseLVSize(f *testing.F) {
 func FuzzParse(f *testing.F) {
 	for _, s := range []string{
 		"size: 1G",
-		"size: 1G\ntable: dos\npartitions:\n  - {size: 100M, type: efi, fs: vfat, label: EFI}\n  - {type: linux}\n",
+		"size: 1G\ntable: dos\npartitions:\n  - {size: 100M, type: efi}\n  - {type: linux}\n",
 		"size: 1G\npartitions:\n  - {size: 100M, type: raid}\n  - {size: 100M, type: raid}\nmd:\n  - {name: m, level: 1, devices: [1, 2]}\nlvm:\n  - {name: v, md_pvs: [m], lvs: [{name: a}]}\n",
 		"size: 1G\npartitions: [{type: lvm}]\nlvm: [{name: v, pvs: [1], lvs: [{name: a, size: 8M, grow: true}]}]\n",
 		"size: &a 1G\ntable: *a\n",

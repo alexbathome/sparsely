@@ -17,13 +17,13 @@ lvm:
   - name: vg0
     pvs: [1, 2, 3, 4]
     lvs:
-      - {name: mirrored, size: 256M, raid: {level: raid1}, fs: ext4}
-      - {name: striped, size: 512M, raid: {level: raid0, stripes: 4}, fs: ext4}
-      - {name: parity, size: 512M, raid: {level: raid5}, fs: xfs}
-      - {name: both, size: 512M, raid: {level: raid10, stripes: 2, mirrors: 1}, fs: ext4}
+      - {name: mirrored, size: 256M, raid: {level: raid1}}
+      - {name: striped, size: 512M, raid: {level: raid0, stripes: 4}}
+      - {name: parity, size: 512M, raid: {level: raid5}}
+      - {name: both, size: 512M, raid: {level: raid10, stripes: 2, mirrors: 1}}
 ```
 
-**Status:** `sparsely build --skip-filesystems` writes the partition table and volume group; filesystems cannot be written yet. `parity` comes out as 516 MiB, because a RAID LV is rounded up to a whole stripe (here 3 extents of 4 MiB).
+`parity` comes out as 516 MiB, because a RAID LV is rounded up to a whole stripe (here 3 extents of 4 MiB).
 
 Offline, raid LVs cannot use `grow`, and `raid10` supports only one mirror.
 

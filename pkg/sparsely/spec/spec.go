@@ -41,13 +41,11 @@ type Spec struct {
 }
 
 // MD is an mdadm array built from raid-typed partitions (1-based indexes). It
-// is either formatted directly (FS) or used as a PV via VG.MDs.
+// can be used as a PV via VG.MDs.
 type MD struct {
 	Name    string `yaml:"name" json:"name"`
 	Level   int    `yaml:"level" json:"level"`
 	Devices []int  `yaml:"devices" json:"devices"`
-	FS      string `yaml:"fs,omitempty" json:"fs,omitempty"`
-	Label   string `yaml:"label,omitempty" json:"label,omitempty"`
 }
 
 // Raid makes an LV a RAID LV across the PVs of its volume group. Zero Stripes
@@ -61,10 +59,8 @@ type Raid struct {
 // Partition is one entry in the partition table. An empty Size is only valid
 // on the last partition and means "the rest of the disk".
 type Partition struct {
-	Size  string `yaml:"size,omitempty" json:"size,omitempty"`
-	Type  string `yaml:"type" json:"type"`
-	FS    string `yaml:"fs,omitempty" json:"fs,omitempty"`
-	Label string `yaml:"label,omitempty" json:"label,omitempty"`
+	Size string `yaml:"size,omitempty" json:"size,omitempty"`
+	Type string `yaml:"type" json:"type"`
 }
 
 // VG is an LVM volume group built from lvm-typed partitions (PVs, by 1-based
@@ -84,12 +80,10 @@ type VG struct {
 // space still free once every LV exists. At most one LV per VG may grow, and
 // not alongside LVs that claim free space themselves.
 type LV struct {
-	Name  string `yaml:"name" json:"name"`
-	Size  string `yaml:"size,omitempty" json:"size,omitempty"`
-	Grow  bool   `yaml:"grow,omitempty" json:"grow,omitempty"`
-	Raid  *Raid  `yaml:"raid,omitempty" json:"raid,omitempty"`
-	FS    string `yaml:"fs,omitempty" json:"fs,omitempty"`
-	Label string `yaml:"label,omitempty" json:"label,omitempty"`
+	Name string `yaml:"name" json:"name"`
+	Size string `yaml:"size,omitempty" json:"size,omitempty"`
+	Grow bool   `yaml:"grow,omitempty" json:"grow,omitempty"`
+	Raid *Raid  `yaml:"raid,omitempty" json:"raid,omitempty"`
 }
 
 // LVSize is a parsed LV size: either Bytes or an lvcreate Extents expression.
@@ -177,13 +171,9 @@ func (r Raid) Resolve(pvs int) (stripes, mirrors int, err error) {
 // minMDDevices is the fewest devices mdadm accepts per RAID level.
 var minMDDevices = map[int]int{0: 2, 1: 2, 4: 3, 5: 3, 6: 4, 10: 2}
 
-// maxLabel is the longest label each supported filesystem accepts.
-var maxLabel = map[string]int{"ext4": 16, "xfs": 12, "vfat": 11, "btrfs": 255}
-
 var (
-	sizeRe  = regexp.MustCompile(`^([0-9]+)([KMGT]?)(i?B)?$`)
-	nameRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$`)
-	labelRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
+	sizeRe = regexp.MustCompile(`^([0-9]+)([KMGT]?)(i?B)?$`)
+	nameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$`)
 )
 
 // Parse reads a YAML spec, rejecting unknown fields, and validates it.
@@ -258,19 +248,9 @@ func (s Spec) Validate() error {
 		n := i + 1
 		last := n == len(s.Partitions)
 		switch p.Type {
-		case TypeLinux, TypeEFI:
-		case TypeLVM, TypeSwap, TypeRAID:
-			if p.FS != "" {
-				return fmt.Errorf("partition %d: type %s cannot have an fs", n, p.Type)
-			}
+		case TypeLinux, TypeEFI, TypeLVM, TypeSwap, TypeRAID:
 		default:
 			return fmt.Errorf("partition %d: unknown type %q (want linux, efi, lvm, swap or raid)", n, p.Type)
-		}
-		if err := checkFS(p.FS, p.Label); err != nil {
-			return fmt.Errorf("partition %d: %w", n, err)
-		}
-		if p.Type == TypeSwap && p.Label != "" && !labelRe.MatchString(p.Label) {
-			return fmt.Errorf("partition %d: invalid label %q", n, p.Label)
 		}
 		if p.Size == "" {
 			if !last {
@@ -325,9 +305,6 @@ func (s Spec) validateMD() error {
 			}
 			seenDev[d] = true
 		}
-		if err := checkFS(md.FS, md.Label); err != nil {
-			return fmt.Errorf("md %s: %w", md.Name, err)
-		}
 	}
 	return nil
 }
@@ -360,12 +337,8 @@ func (s Spec) validateLVM() error {
 			seenPV[pv] = true
 		}
 		for _, name := range vg.MDs {
-			i := slices.IndexFunc(s.MD, func(m MD) bool { return m.Name == name })
-			if i < 0 {
+			if !slices.ContainsFunc(s.MD, func(m MD) bool { return m.Name == name }) {
 				return fmt.Errorf("lvm %s: md_pv %q is not an array", vg.Name, name)
-			}
-			if s.MD[i].FS != "" {
-				return fmt.Errorf("lvm %s: md %q has an fs, so it cannot be a pv", vg.Name, name)
 			}
 			if seenMDPV[name] {
 				return fmt.Errorf("lvm %s: md %q is already used by a volume group", vg.Name, name)
@@ -387,9 +360,6 @@ func (s Spec) validateLVM() error {
 				return fmt.Errorf("lvm %s: duplicate lv %q", vg.Name, lv.Name)
 			}
 			seenLV[lv.Name] = true
-			if err := checkFS(lv.FS, lv.Label); err != nil {
-				return fmt.Errorf("%s: %w", where, err)
-			}
 			if lv.Size == "" && i != len(vg.LVs)-1 {
 				return fmt.Errorf("%s: only the last lv may omit size", where)
 			}
@@ -418,23 +388,6 @@ func (s Spec) validateLVM() error {
 		if grows == 1 && claimsFree {
 			return fmt.Errorf("lvm %s: an lv cannot grow alongside lvs that claim free space", vg.Name)
 		}
-	}
-	return nil
-}
-
-func checkFS(fs, label string) error {
-	if fs == "" {
-		if label != "" {
-			return fmt.Errorf("label requires an fs")
-		}
-		return nil
-	}
-	max, ok := maxLabel[fs]
-	if !ok {
-		return fmt.Errorf("unsupported fs %q (want ext4, xfs, vfat or btrfs)", fs)
-	}
-	if label != "" && (!labelRe.MatchString(label) || len(label) > max) {
-		return fmt.Errorf("invalid label %q for %s (max %d chars, [A-Za-z0-9_.-])", label, fs, max)
 	}
 	return nil
 }

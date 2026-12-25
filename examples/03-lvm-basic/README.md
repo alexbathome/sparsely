@@ -9,15 +9,15 @@ One volume group with three linear LVs, showing each way to give a size.
 ```yaml
 size: 8G
 partitions:
-  - {size: 256M, type: efi, fs: vfat, label: EFI}
+  - {size: 256M, type: efi}
   - {size: 6G, type: lvm}
 lvm:
   - name: vg0
     pvs: [2]
     lvs:
-      - {name: root, size: 2G, fs: ext4, label: root}
-      - {name: var, size: 25%VG, fs: xfs}
-      - {name: home, fs: ext4}
+      - {name: root, size: 2G}
+      - {name: var, size: 25%VG}
+      - {name: home}
 ```
 
 ## How it's done
@@ -44,8 +44,8 @@ Extents are 4 MiB and the first 1 MiB of each PV holds metadata, so the 6 GiB PV
 go run ./cmd/lvmimg -spec examples/03-lvm-basic/spec.yaml -dir "$(mktemp -d)"
 ```
 
-It also writes marker bytes into each LV, for acceptance testing. To build the whole disk, partition table included, use `sparsely build`; filesystems cannot be written yet:
+It also writes marker bytes into each LV, for acceptance testing. To build the whole disk, partition table included, use `sparsely build`, then fill the volumes with [`sparsely write`](../../README.md#filling-volumes):
 
 ```sh
-go run ./cmd/sparsely build -f examples/03-lvm-basic/spec.yaml -o disk.img --skip-filesystems
+go run ./cmd/sparsely build -f examples/03-lvm-basic/spec.yaml -o disk.img
 ```

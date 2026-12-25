@@ -14,9 +14,9 @@ lvm:
   - name: vg0
     pvs: [1]
     lvs:
-      - {name: root, size: 1G, grow: true, fs: ext4}
-      - {name: var, size: 1G, fs: ext4}
-      - {name: home, size: 25%VG, fs: ext4}
+      - {name: root, size: 1G, grow: true}
+      - {name: var, size: 1G}
+      - {name: home, size: 25%VG}
 ```
 
 ## How it's done
@@ -42,8 +42,8 @@ lvm:
 go run ./cmd/lvmimg -spec examples/05-lvm-grow/spec.yaml -dir "$(mktemp -d)"
 ```
 
-It also writes marker bytes into each LV, for acceptance testing. To build the whole disk, partition table included, use `sparsely build`; filesystems cannot be written yet:
+It also writes marker bytes into each LV, for acceptance testing. To build the whole disk, partition table included, use `sparsely build`, then fill the volumes with [`sparsely write`](../../README.md#filling-volumes):
 
 ```sh
-go run ./cmd/sparsely build -f examples/05-lvm-grow/spec.yaml -o disk.img --skip-filesystems
+go run ./cmd/sparsely build -f examples/05-lvm-grow/spec.yaml -o disk.img
 ```

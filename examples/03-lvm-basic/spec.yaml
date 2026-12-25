@@ -1,11 +1,11 @@
 size: 8G
 partitions:
-  - {size: 256M, type: efi, fs: vfat, label: EFI}
+  - {size: 256M, type: efi}
   - {size: 6G, type: lvm}
 lvm:
   - name: vg0
     pvs: [2]
     lvs:
-      - {name: root, size: 2G, fs: ext4, label: root}
-      - {name: var, size: 25%VG, fs: xfs}
-      - {name: home, fs: ext4}
+      - {name: root, size: 2G}
+      - {name: var, size: 25%VG}
+      - {name: home}

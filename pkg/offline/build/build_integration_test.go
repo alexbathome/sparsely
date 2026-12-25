@@ -49,7 +49,7 @@ func TestImageComesUp(t *testing.T) {
 	prefix := fmt.Sprintf("sparsely_img%d_", os.Getpid())
 	s := everythingSpec(t, prefix)
 	f := newImage(t)
-	if err := Image(f, s, Options{}); err != nil {
+	if err := Image(f, s); err != nil {
 		t.Fatal(err)
 	}
 

@@ -6,9 +6,8 @@ Writes a disk that boots Ubuntu 26.04 by UEFI, starting from Ubuntu's root files
 size: 5G
 table: gpt
 partitions:
-  - {size: 512M, type: efi, fs: vfat, label: ESP}
-  # The label is what the Ubuntu cloud rootfs mounts in its fstab.
-  - {type: linux, fs: ext4, label: cloudimg-rootfs}
+  - {size: 512M, type: efi}
+  - {type: linux}
 ```
 
 ## Run it
@@ -25,8 +24,8 @@ The first boot takes about two minutes without KVM. Log in as `ubuntu` with the 
 ## What build.sh does
 
 1. Downloads the root tarball, kernel and initrd from [cloud-images.ubuntu.com](https://cloud-images.ubuntu.com/releases/26.04/release/), and `systemd-boot` from the Ubuntu archive.
-2. `sparsely build --skip-filesystems` writes the partition table into a sparse file.
-3. `mke2fs -d root.tar.xz` makes the root filesystem straight from the tarball, keeping owners, modes and capabilities without root.
+2. `sparsely build` writes the partition table into a sparse file.
+3. `mke2fs -d root.tar.xz` makes the root filesystem straight from the tarball, keeping owners, modes and capabilities without root. Its label, `cloudimg-rootfs`, is what the rootfs mounts in its fstab.
 4. `debugfs` adds a cloud-init seed that sets the password.
 5. `mkfs.vfat` and `mtools` make the EFI system partition with the boot loader, kernel and initrd.
 6. `sparsely write` copies both filesystems into `p1` and `p2`.

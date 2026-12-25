@@ -22,7 +22,7 @@ func TestCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := build.Image(f, sp, build.Options{}); err != nil {
+	if err := build.Image(f, sp); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.Close(); err != nil {

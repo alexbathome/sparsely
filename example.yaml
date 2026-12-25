@@ -1,8 +1,8 @@
 size: 1G
 partitions:
-  - {size: 100M, type: efi, fs: vfat, label: EFI}
+  - {size: 100M, type: efi}
   - {type: lvm}
 lvm:
   - name: vg0
     pvs: [2]
-    lvs: [{name: root, fs: ext4}]
+    lvs: [{name: root}]

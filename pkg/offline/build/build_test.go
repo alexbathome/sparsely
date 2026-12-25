@@ -68,7 +68,7 @@ func TestImage(t *testing.T) {
 	if _, err := f.WriteString("stale"); err != nil {
 		t.Fatal(err)
 	}
-	if err := Image(f, s, Options{}); err != nil {
+	if err := Image(f, s); err != nil {
 		t.Fatal(err)
 	}
 	fi, err := f.Stat()
@@ -84,29 +84,5 @@ func TestImage(t *testing.T) {
 	}
 	if used := st.Blocks * 512; used > 4*spec.MiB {
 		t.Errorf("a 1 GiB image uses %d bytes on disk; it is not sparse", used)
-	}
-}
-
-func TestFilesystems(t *testing.T) {
-	s := parse(t, `
-size: 100M
-partitions:
-  - {size: 10M, type: efi, fs: vfat}
-  - {size: 10M, type: swap}
-  - {type: lvm}
-lvm:
-  - {name: vg, pvs: [3], lvs: [{name: root, fs: ext4}]}
-`)
-	err := Image(newImage(t), s, Options{})
-	if err == nil {
-		t.Fatal("Image succeeded with filesystems")
-	}
-	for _, want := range []string{"partition 1 (vfat)", "partition 2 (swap)", "vg/root (ext4)"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error %q lacks %q", err, want)
-		}
-	}
-	if err := Image(newImage(t), s, Options{SkipFilesystems: true}); err != nil {
-		t.Errorf("Image with SkipFilesystems: %v", err)
 	}
 }

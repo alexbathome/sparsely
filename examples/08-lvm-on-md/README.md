@@ -9,7 +9,7 @@ Redundant LVM: md provides the redundancy, and linear LVs sit on top. This is ho
 ```yaml
 size: 8G
 partitions:
-  - {size: 256M, type: efi, fs: vfat, label: EFI}
+  - {size: 256M, type: efi}
   - {size: 1G, type: raid}
   - {size: 1G, type: raid}
   - {size: 1G, type: raid}
@@ -22,18 +22,18 @@ lvm:
   - name: vgsys
     md_pvs: [mirror]
     lvs:
-      - {name: root, fs: ext4}
+      - {name: root}
   - name: vgdata
     md_pvs: [parity]
     lvs:
-      - {name: data, size: 75%VG, fs: xfs}
-      - {name: backup, fs: ext4}
+      - {name: data, size: 75%VG}
+      - {name: backup}
 ```
 
 ## How it's done
 
 1. Make `type: raid` partitions.
-2. Group them into arrays under `md`, without `fs`.
+2. Group them into arrays under `md`.
 3. Name the arrays in a VG's `md_pvs`. A VG may also mix `md_pvs` with partition `pvs`.
 
 ## Result

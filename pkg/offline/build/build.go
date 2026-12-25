@@ -4,10 +4,8 @@ package build
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	"github.com/alexbathome/sparsely/pkg/offline/disk"
 	"github.com/alexbathome/sparsely/pkg/offline/lvm"
@@ -15,48 +13,12 @@ import (
 	"github.com/alexbathome/sparsely/pkg/sparsely/spec"
 )
 
-// Options tune Image. The zero value is valid.
-type Options struct {
-	// SkipFilesystems builds the layout of a spec that asks for filesystems or
-	// swap, leaving those volumes empty. Without it such a spec is an error.
-	SkipFilesystems bool
-}
-
-// Filesystems lists the volumes of s that ask for a filesystem or swap area,
-// neither of which can be written yet.
-func Filesystems(s spec.Spec) []string {
-	var out []string
-	add := func(where, fs string) {
-		if fs != "" {
-			out = append(out, where+" ("+fs+")")
-		}
-	}
-	for i, p := range s.Partitions {
-		where := fmt.Sprintf("partition %d", i+1)
-		if p.Type == spec.TypeSwap {
-			add(where, "swap")
-		}
-		add(where, p.FS)
-	}
-	for _, a := range s.MD {
-		add("md "+a.Name, a.FS)
-	}
-	for _, vg := range s.LVM {
-		for _, lv := range vg.LVs {
-			add(vg.Name+"/"+lv.Name, lv.FS)
-		}
-	}
-	return out
-}
-
 // Image builds s into f, replacing its contents. The result is the disk,
-// s.Size bytes long. f is left in an undefined state if Image fails.
-func Image(f *os.File, s spec.Spec, opt Options) error {
+// s.Size bytes long, with every volume empty. f is left in an undefined state
+// if Image fails.
+func Image(f *os.File, s spec.Spec) error {
 	if err := s.Validate(); err != nil {
 		return err
-	}
-	if fs := Filesystems(s); len(fs) > 0 && !opt.SkipFilesystems {
-		return fmt.Errorf("build cannot make filesystems or swap; skip them and fill them with `sparsely write`: %s", strings.Join(fs, ", "))
 	}
 	// Emptying first makes the whole disk read as zeros, which the md and
 	// LVM writers rely on for parity and mirrors.

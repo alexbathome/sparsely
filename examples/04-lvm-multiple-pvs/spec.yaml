@@ -7,9 +7,9 @@ lvm:
   - name: vgdata
     pvs: [1, 2]
     lvs:
-      - {name: db, size: 3G, fs: ext4}
-      - {name: logs, size: 100%FREE, fs: xfs}
+      - {name: db, size: 3G}
+      - {name: logs, size: 100%FREE}
   - name: vgscratch
     pvs: [3]
     lvs:
-      - {name: scratch, fs: ext4}
+      - {name: scratch}
