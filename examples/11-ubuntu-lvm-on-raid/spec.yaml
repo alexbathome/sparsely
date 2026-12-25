@@ -1,0 +1,14 @@
+size: 10G
+table: gpt
+partitions:
+  - {size: 512M, type: efi, fs: vfat, label: ESP}
+  - {size: 4608M, type: raid}
+  - {size: 4608M, type: raid}
+md:
+  - {name: system, level: 1, devices: [2, 3]}
+lvm:
+  - name: vg0
+    md_pvs: [system]
+    lvs:
+      - {name: root, size: 4G, fs: ext4, label: cloudimg-rootfs}
+      - {name: data, fs: ext4, label: data}

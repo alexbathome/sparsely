@@ -38,6 +38,8 @@ func TestExamples(t *testing.T) {
 		{dir: "09-lvm-raid-lvs", want: map[string]int64{
 			"vg0/mirrored": 256, "vg0/striped": 512, "vg0/parity": 516, "vg0/both": 512,
 		}},
+		{dir: "10-ubuntu-efi"},
+		{dir: "11-ubuntu-lvm-on-raid", want: map[string]int64{"md/system": 4607, "vg0/root": 4096, "vg0/data": 508}},
 	}
 
 	covered := map[string]bool{}
