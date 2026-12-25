@@ -63,7 +63,6 @@ delete its skip.
 | Raid LVs with extents under 64 KiB are accepted but cannot be written | `FuzzRaidSmallExtents` |
 | A raid1 or raid10 percentage under one extent per image is refused, where `lvcreate` rounds up | `FuzzLVCreateParity` |
 | PVs under 2 MiB are accepted, but LVM ignores them | `FuzzSmallPVs` |
-| `spec.Validate` accepts LV names that LVM reserves | `FuzzAcceptedNamesBuild` |
 | Too many LVs overflow the metadata area after writing has started | `FuzzMetadataLimit` |
 | RAID 1 is sized to 4 KiB, where `mdadm` rounds down to 64 KiB | `FuzzMdadmParity` |
 | md accepts members with under 10 sectors of data, which the kernel refuses | `FuzzMDTinyMembers`, root md targets |

@@ -15,7 +15,6 @@ import (
 func knownGap(t *testing.T, err error) {
 	t.Helper()
 	for substr, reason := range map[string]string{
-		"is reserved by LVM":         "spec.Validate accepts LV names that LVM reserves",
 		"is not a multiple of chunk": "raid LVs with extents under 64 KiB are accepted but cannot be written",
 		"_rmeta_":                    "rmeta volumes of a few KiB cannot hold the raid superblock and bitmap",
 		"does not fit the":           "Layout accepts metadata that Write then finds too large",

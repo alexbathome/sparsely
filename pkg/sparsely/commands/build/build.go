@@ -30,6 +30,9 @@ func Command() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			for _, w := range sp.Warnings() {
+				fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", w)
+			}
 			return write(output, force, sp)
 		},
 	}
