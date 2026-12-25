@@ -13,6 +13,12 @@ It writes GPT and DOS partition tables, md arrays and LVM (linear and raid
 logical volumes). It does not make filesystems or swap areas: `build` leaves
 every volume empty, for you to fill.
 
+To check a spec and see the sizes everything comes to, without making an image:
+
+```sh
+go run ./cmd/sparsely validate -f example.yaml
+```
+
 ## Filling volumes
 
 Make a filesystem in a file with the usual tools, then copy it into a volume:

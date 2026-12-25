@@ -5,10 +5,34 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"text/tabwriter"
 
 	"github.com/alexbathome/sparsely/pkg/offline/volume"
+	"github.com/alexbathome/sparsely/pkg/sparsely/spec"
 )
+
+// ReadSpec parses the spec in the file at path, or on stdin if path is "-". It
+// prints what may be mistakes in it on stderr.
+func ReadSpec(path string, stdin io.Reader, stderr io.Writer) (spec.Spec, error) {
+	in := stdin
+	if path != "-" {
+		f, err := os.Open(path)
+		if err != nil {
+			return spec.Spec{}, err
+		}
+		defer func() { _ = f.Close() }() // only read
+		in = f
+	}
+	sp, err := spec.Parse(in)
+	if err != nil {
+		return spec.Spec{}, err
+	}
+	for _, w := range sp.Warnings() {
+		fmt.Fprintf(stderr, "warning: %s\n", w)
+	}
+	return sp, nil
+}
 
 // volumeJSON is a volume in the JSON output. Scripts depend on its fields.
 type volumeJSON struct {

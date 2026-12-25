@@ -4,7 +4,6 @@ package build
 import (
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -12,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	offline "github.com/alexbathome/sparsely/pkg/offline/build"
+	"github.com/alexbathome/sparsely/pkg/sparsely/commands/internal/cli"
 	"github.com/alexbathome/sparsely/pkg/sparsely/spec"
 )
 
@@ -26,12 +26,9 @@ func Command() *cobra.Command {
 			"The volumes are left empty: fill them with `sparsely write`.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			sp, err := readSpec(specPath, cmd.InOrStdin())
+			sp, err := cli.ReadSpec(specPath, cmd.InOrStdin(), cmd.ErrOrStderr())
 			if err != nil {
 				return err
-			}
-			for _, w := range sp.Warnings() {
-				fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", w)
 			}
 			return write(output, force, sp)
 		},
@@ -45,18 +42,6 @@ func Command() *cobra.Command {
 		}
 	}
 	return cmd
-}
-
-func readSpec(path string, stdin io.Reader) (spec.Spec, error) {
-	if path == "-" {
-		return spec.Parse(stdin)
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return spec.Spec{}, err
-	}
-	defer func() { _ = f.Close() }() // only read
-	return spec.Parse(f)
 }
 
 // write builds into a temporary file next to output and moves it into place,
