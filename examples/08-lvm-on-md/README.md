@@ -53,7 +53,7 @@ arr, err := md.Create(s.MD[0], members, md.Options{})
 if err != nil {
 	return err
 }
-_, err = lvm.Create(s.LVM[0], []lvm.Device{{W: arr, Size: arr.Size()}}, lvm.Options{})
+_, err = lvm.Create(s.LVM[0], []lvm.Device{{W: arr, Size: arr.Size(), StripeWidth: arr.StripeWidth()}}, lvm.Options{})
 ```
 
-Pass devices in the order of `pvs`, then `md_pvs`. [`examples_test.go`](../examples_test.go) has the complete version.
+`StripeWidth` starts the volume group's extents on a stripe boundary, as `pvcreate` does. Pass devices in the order of `pvs`, then `md_pvs`. [`examples_test.go`](../examples_test.go) has the complete version.
