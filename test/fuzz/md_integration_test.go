@@ -16,12 +16,13 @@ import (
 	"github.com/alexbathome/sparsely/internal/mdtest"
 )
 
-// stopHolders stops any array udev assembled by itself from our loop devices.
+// stopHolders stops any array udev assembled by itself from our loop devices or
+// partitions of them. /sys/block would only have the former.
 func stopHolders(t *testing.T, loops []string) {
 	t.Helper()
 	settle(t)
 	for _, loop := range loops {
-		holders, err := filepath.Glob("/sys/block/" + filepath.Base(loop) + "/holders/md*")
+		holders, err := filepath.Glob("/sys/class/block/" + filepath.Base(loop) + "/holders/md*")
 		if err != nil {
 			t.Fatal(err)
 		}
