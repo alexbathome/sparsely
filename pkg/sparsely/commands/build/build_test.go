@@ -107,3 +107,38 @@ func TestForceReplacesOnlyFiles(t *testing.T) {
 		t.Errorf("file the link names: got %d bytes, want %d", got, want)
 	}
 }
+
+func TestSeedAndSourceDate(t *testing.T) {
+	const sp = "size: 16M\npartitions: [{type: lvm}]\nlvm: [{name: vg, pvs: [1], lvs: [{name: a}]}]\n"
+	build := func(args ...string) ([]byte, error) {
+		t.Helper()
+		out := filepath.Join(t.TempDir(), "disk.img")
+		cmd := Command()
+		cmd.SetArgs(append([]string{"-f", "-", "-o", out}, args...))
+		cmd.SetIn(strings.NewReader(sp))
+		cmd.SetOut(io.Discard)
+		cmd.SetErr(io.Discard)
+		if err := cmd.Execute(); err != nil {
+			return nil, err
+		}
+		return os.ReadFile(out)
+	}
+	t.Setenv("SOURCE_DATE_EPOCH", "1700000000")
+	first, err := build("--seed", "0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := build("--seed", "0"); err != nil || string(again) != string(first) {
+		t.Errorf("the same seed and date gave another image (error %v)", err)
+	}
+	if random, err := build(); err != nil || string(random) == string(first) {
+		t.Errorf("no seed gave the image of seed 0 (error %v)", err)
+	}
+	if !strings.Contains(string(first), "creation_time = 1700000000\t# Tue Nov 14 22:13:20 2023") {
+		t.Error("the metadata lacks the date of SOURCE_DATE_EPOCH, in UTC")
+	}
+	t.Setenv("SOURCE_DATE_EPOCH", "yesterday")
+	if _, err := build(); err == nil {
+		t.Error("accepted a bad SOURCE_DATE_EPOCH")
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
+	"unicode/utf16"
 )
 
 // ErrNoTable means a disk has no partition table that Read understands.
@@ -15,6 +16,8 @@ var ErrNoTable = errors.New("disk: no partition table")
 type Partition struct {
 	Number int // 1-based slot in the table
 	Extent
+	UUID string // the PARTUUID that Linux gives it; empty if there is none
+	Name string // from a GPT, the PARTLABEL
 }
 
 // Read returns the partitions of the GPT or DOS table on r, a disk of size
@@ -28,12 +31,17 @@ func Read(r io.ReaderAt, size int64) ([]Partition, error) {
 		return nil, ErrNoTable
 	}
 	var out []Partition
-	add := func(n int, first, sectors uint64) error {
+	add := func(n int, first, sectors uint64, id, name string) error {
 		limit := uint64(size / sectorSize)
 		if first == 0 || first >= limit || sectors == 0 || sectors > limit-first {
 			return fmt.Errorf("disk: partition %d lies outside the disk", n)
 		}
-		out = append(out, Partition{n, Extent{Start: int64(first) * sectorSize, Size: int64(sectors) * sectorSize}})
+		out = append(out, Partition{
+			Number: n,
+			Extent: Extent{Start: int64(first) * sectorSize, Size: int64(sectors) * sectorSize},
+			UUID:   id,
+			Name:   name,
+		})
 		return nil
 	}
 	if mbr[mbrEntries+4] != mbrProtective {
@@ -45,7 +53,11 @@ func Read(r io.ReaderAt, size int64) ([]Partition, error) {
 			case 0x05, 0x0f, 0x85:
 				return nil, errors.New("disk: dos extended partitions are not supported")
 			}
-			if err := add(i+1, uint64(binary.LittleEndian.Uint32(e[8:])), uint64(binary.LittleEndian.Uint32(e[12:]))); err != nil {
+			var id string
+			if sig := binary.LittleEndian.Uint32(mbr[mbrSignature:]); sig != 0 {
+				id = fmt.Sprintf("%08x-%02x", sig, i+1)
+			}
+			if err := add(i+1, uint64(binary.LittleEndian.Uint32(e[8:])), uint64(binary.LittleEndian.Uint32(e[12:])), id, ""); err != nil {
 				return nil, err
 			}
 		}
@@ -85,7 +97,15 @@ func Read(r io.ReaderAt, size int64) ([]Partition, error) {
 		if e.Type == ([16]byte{}) {
 			continue
 		}
-		if err := add(i+1, e.FirstLBA, e.LastLBA-e.FirstLBA+1); err != nil {
+		var name []uint16
+		for j := 0; j < len(e.Name); j += 2 {
+			u := binary.LittleEndian.Uint16(e.Name[j:])
+			if u == 0 {
+				break
+			}
+			name = append(name, u)
+		}
+		if err := add(i+1, e.FirstLBA, e.LastLBA-e.FirstLBA+1, formatGUID(e.ID), string(utf16.Decode(name))); err != nil {
 			return nil, err
 		}
 	}
