@@ -31,13 +31,17 @@ func genDisk(s *source) spec.Spec {
 		largest = 250_000
 		most = min(most, 4)
 	}
+	types := []string{spec.TypeLinux, spec.TypeEFI, spec.TypeLVM, spec.TypeSwap, spec.TypeRAID}
+	if sp.Table != spec.TableDOS {
+		types = append(types, spec.TypeBIOS)
+	}
 	used := 2
 	for range s.between(1, most) {
 		mib := s.between(1, largest)
 		used += mib
 		sp.Partitions = append(sp.Partitions, spec.Partition{
 			Size: fmt.Sprintf("%dM", mib),
-			Type: pick(s, []string{spec.TypeLinux, spec.TypeEFI, spec.TypeLVM, spec.TypeSwap, spec.TypeRAID}),
+			Type: pick(s, types),
 		})
 	}
 	// Exactly full, with room to spare, or slightly too small.
@@ -45,6 +49,9 @@ func genDisk(s *source) spec.Spec {
 	if s.bool() {
 		sp.Partitions[len(sp.Partitions)-1].Size = ""
 		spare = max(spare, 0)
+	}
+	if sp.Table == spec.TableDOS && s.bool() {
+		sp.Partitions[s.intn(len(sp.Partitions))].Active = true
 	}
 	sp.Size = fmt.Sprintf("%dM", max(1, used+spare))
 	return sp
@@ -59,6 +66,7 @@ var sfdiskTypes = map[string]map[string]string{
 		spec.TypeLVM:   "E6D6D379-F507-44C2-A23C-238F2A3DF928",
 		spec.TypeSwap:  "0657FD6D-A4AB-43C4-84E5-0933C84B4F4F",
 		spec.TypeRAID:  "A19D880F-05FC-4D3B-A006-743F0F84911E",
+		spec.TypeBIOS:  "21686148-6449-6E6F-744E-656564454649",
 	},
 	spec.TableDOS: {
 		spec.TypeLinux: "83",
@@ -77,6 +85,7 @@ type sfdiskTable struct {
 		Partitions []struct {
 			Start, Size int64 // sectors
 			Type        string
+			Bootable    bool
 		}
 	}
 }
@@ -105,7 +114,11 @@ func sfdiskWrite(t *testing.T, bin string, sp spec.Spec, table, path string) {
 		if p.Size != "" {
 			script += fmt.Sprintf("size=%dMiB, ", p.Bytes()/spec.MiB)
 		}
-		script += "type=" + sfdiskTypes[table][p.Type] + "\n"
+		script += "type=" + sfdiskTypes[table][p.Type]
+		if p.Active {
+			script += ", bootable"
+		}
+		script += "\n"
 	}
 	cmd := exec.Command(bin, "--quiet", path)
 	cmd.Stdin = strings.NewReader(script)

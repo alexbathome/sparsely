@@ -27,6 +27,7 @@ const (
 	gptHeaderLen  = 92
 	gptRevision   = 0x00010000
 	mbrProtective = 0xee
+	mbrActive     = 0x80
 	mbrEntries    = 446
 	mbrSignature  = 440
 )
@@ -37,6 +38,7 @@ var gptTypes = map[string]string{
 	spec.TypeLVM:   "E6D6D379-F507-44C2-A23C-238F2A3DF928",
 	spec.TypeSwap:  "0657FD6D-A4AB-43C4-84E5-0933C84B4F4F",
 	spec.TypeRAID:  "A19D880F-05FC-4D3B-A006-743F0F84911E",
+	spec.TypeBIOS:  "21686148-6449-6E6F-744E-656564454649",
 }
 
 var dosTypes = map[string]byte{
@@ -121,6 +123,9 @@ func writeDOS(w io.WriterAt, total int64, parts []spec.Partition, extents []Exte
 	}
 	for i, p := range parts {
 		mbrEntry(mbr[mbrEntries+16*i:], dosTypes[p.Type], extents[i].Start/sectorSize, extents[i].Size/sectorSize)
+		if p.Active {
+			mbr[mbrEntries+16*i] = mbrActive
+		}
 	}
 	mbr[510], mbr[511] = 0x55, 0xaa
 	return writeAt(w, mbr, 0)

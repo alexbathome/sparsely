@@ -62,6 +62,9 @@ func TestInvalid(t *testing.T) {
 		"raid grow":          "size: 1G\npartitions:\n  - {size: 20M, type: lvm}\n  - {size: 20M, type: lvm}\nlvm:\n  - {name: v, pvs: [1, 2], lvs: [{name: x, size: 8M, grow: true, raid: {level: raid1}}]}\n",
 		"raid10 two mirrors": "size: 1G\npartitions: [{size: 20M, type: lvm}, {size: 20M, type: lvm}, {size: 20M, type: lvm}, {size: 20M, type: lvm}, {size: 20M, type: lvm}, {size: 20M, type: lvm}]\nlvm:\n  - {name: v, pvs: [1, 2, 3, 4, 5, 6], lvs: [{name: x, size: 8M, raid: {level: raid10, mirrors: 2}}]}\n",
 		"vg md and array":    "size: 1G\npartitions: [{size: 20M, type: raid}, {size: 20M, type: raid}, {type: lvm}]\nmd: [{name: x, level: 1, devices: [1, 2]}]\nlvm: [{name: md, pvs: [3], lvs: [{name: x}]}]\n",
+		"bios on dos":        "size: 1G\ntable: dos\npartitions: [{size: 1M, type: bios}]\n",
+		"active on gpt":      "size: 1G\npartitions: [{size: 1M, type: linux, active: true}]\n",
+		"two active":         "size: 1G\ntable: dos\npartitions: [{size: 1M, type: linux, active: true}, {size: 1M, type: linux, active: true}]\n",
 		"dos 5 parts":        "size: 1G\ntable: dos\npartitions:\n  - {size: 1M, type: linux}\n  - {size: 1M, type: linux}\n  - {size: 1M, type: linux}\n  - {size: 1M, type: linux}\n  - {size: 1M, type: linux}\n",
 	}
 	for name, y := range cases {
