@@ -43,6 +43,7 @@ A root fuzz run that fails or is interrupted can leave two things behind:
 | Raid LVs | `FuzzRaidLVWrite`, `FuzzRaidMetadata` | independent parity and superblock checks |
 | md | `FuzzMDReadWrite`, `FuzzMDSparse`, `FuzzMDExamine` | parity invariants, `mdadm --examine` |
 | Images | `FuzzBuildImage` | `sfdisk`, `mdadm`, `pvck` |
+| | `FuzzFindDamaged` | no panic, no volume outside the disk |
 | LVM (root) | `FuzzLVCreateParity` | `lvcreate` on the same spec |
 | | `FuzzLVMActivates` | the kernel reading our volumes |
 | md (root) | `FuzzMdadmParity`, `FuzzKernelReadsMD` | `mdadm --create`, the kernel |
