@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -43,5 +44,66 @@ func TestCommand(t *testing.T) {
 	}
 	if left, err := filepath.Glob(filepath.Join(filepath.Dir(out), ".sparsely-*")); err != nil || len(left) != 0 {
 		t.Errorf("temporary files left: %v %v", left, err)
+	}
+}
+
+// TestForceReplacesOnlyFiles checks what --force does to an output that is not
+// a plain file. Renaming over a device node would replace the node.
+func TestForceReplacesOnlyFiles(t *testing.T) {
+	dir := t.TempDir()
+	path := func(name string) string { return filepath.Join(dir, name) }
+	if err := syscall.Mkfifo(path("fifo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path("dir"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path("file"), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for link, target := range map[string]string{"to-file": "file", "to-fifo": "fifo", "dangling": "nowhere"} {
+		if err := os.Symlink(target, path(link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tests := []struct {
+		output  string
+		wantErr bool
+	}{
+		{"fifo", true},
+		{"dir", true},
+		{"to-fifo", true},
+		{"dangling", true},
+		{"to-file", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.output, func(t *testing.T) {
+			before, err := os.Lstat(path(tt.output))
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd := Command()
+			cmd.SetArgs([]string{"-f", "-", "--force", "-o", path(tt.output)})
+			cmd.SetIn(strings.NewReader("size: 10M\n"))
+			cmd.SetOut(io.Discard)
+			cmd.SetErr(io.Discard)
+			if err := cmd.Execute(); (err != nil) != tt.wantErr {
+				t.Errorf("build: got error %v, want error = %v", err, tt.wantErr)
+			}
+			after, err := os.Lstat(path(tt.output))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !os.SameFile(before, after) {
+				t.Errorf("%s itself was replaced", tt.output)
+			}
+		})
+	}
+	fi, err := os.Stat(path("file"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := fi.Size(), int64(10<<20); got != want {
+		t.Errorf("file the link names: got %d bytes, want %d", got, want)
 	}
 }

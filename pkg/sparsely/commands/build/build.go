@@ -57,12 +57,28 @@ func readSpec(path string, stdin io.Reader) (spec.Spec, error) {
 }
 
 // write builds into a temporary file next to output and moves it into place,
-// so that a failure leaves whatever was at output untouched.
+// so that a failure leaves whatever was at output untouched. Only a regular
+// file is ever replaced; through a symbolic link, that is the file it names.
 func write(output string, force bool, sp spec.Spec) (err error) {
-	if !force {
-		if _, err := os.Lstat(output); !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("%s already exists (use --force to overwrite it)", output)
+	switch _, err := os.Lstat(output); {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return err
+	case !force:
+		return fmt.Errorf("%s already exists (use --force to overwrite it)", output)
+	default:
+		target, err := filepath.EvalSymlinks(output)
+		if err != nil {
+			return err
 		}
+		fi, err := os.Stat(target)
+		if err != nil {
+			return err
+		}
+		if !fi.Mode().IsRegular() {
+			return fmt.Errorf("%s is not a regular file; build an image file and copy it there", output)
+		}
+		output = target
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(output), ".sparsely-*")
 	if err != nil {
