@@ -75,9 +75,10 @@ func Examine(rw Storage) (Found, error) {
 }
 
 // Open returns the volume groups made of the physical volumes. Every PV of
-// each group must be there. Linear and raid LVs are supported; a group with
-// any other kind is an error. The LVs of the result can be read and written;
-// the groups themselves cannot be rewritten.
+// each group must be there. Where the PVs of a group disagree, the metadata
+// with the highest sequence number is used. Linear and raid LVs are supported;
+// a group with any other kind is an error. The LVs of the result can be read
+// and written; the groups themselves cannot be rewritten.
 func Open(found []Found) ([]*VG, error) {
 	byUUID := map[string]Found{}
 	for _, f := range found {
@@ -86,8 +87,14 @@ func Open(found []Found) ([]*VG, error) {
 		}
 		byUUID[f.uuid] = f
 	}
-	var out []*VG
-	seen := map[string]bool{}
+	// Each PV carries its own copy of the metadata. One that missed an update
+	// describes an older layout, so the highest sequence number wins, as in LVM.
+	type candidate struct {
+		name string
+		body *section
+	}
+	newest := map[string]candidate{}
+	var order []string
 	for _, f := range found {
 		root, err := parseConfig(f.text)
 		if err != nil {
@@ -95,16 +102,27 @@ func Open(found []Found) ([]*VG, error) {
 		}
 		for _, name := range root.names {
 			s, ok := root.values[name].(*section)
-			if !ok || seen[s.str("id")] {
+			if !ok {
 				continue
 			}
-			seen[s.str("id")] = true
-			vg, err := openVG(name, s, byUUID)
-			if err != nil {
-				return nil, fmt.Errorf("lvm %s: %w", name, err)
+			id := s.str("id")
+			best, ok := newest[id]
+			if !ok {
+				order = append(order, id)
 			}
-			out = append(out, vg)
+			if !ok || s.num("seqno") > best.body.num("seqno") {
+				newest[id] = candidate{name, s}
+			}
 		}
+	}
+	var out []*VG
+	for _, id := range order {
+		c := newest[id]
+		vg, err := openVG(c.name, c.body, byUUID)
+		if err != nil {
+			return nil, fmt.Errorf("lvm %s: %w", c.name, err)
+		}
+		out = append(out, vg)
 	}
 	return out, nil
 }
