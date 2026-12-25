@@ -226,6 +226,13 @@ func TestWrittenFilesystemsMount(t *testing.T) {
 	}
 
 	s.up(t)
+	refused := write.Command()
+	refused.SetArgs([]string{s.image, "p1", vfat})
+	refused.SetOut(io.Discard)
+	refused.SetErr(io.Discard)
+	if err := refused.Execute(); err == nil || !strings.Contains(err.Error(), s.loop) {
+		t.Errorf("write to the attached image: got %v, want an error naming %s", err, s.loop)
+	}
 	for _, v := range volumes {
 		s.check(t, v, "first "+v)
 	}
