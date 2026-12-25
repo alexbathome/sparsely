@@ -2,12 +2,16 @@
 package spec
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 )
@@ -29,12 +33,19 @@ const (
 	TypeLVM   = "lvm"
 	TypeSwap  = "swap"
 	TypeRAID  = "raid"
+	// TypeBIOS is where GRUB keeps its core image on a GPT disk that boots by
+	// BIOS. It never holds a filesystem.
+	TypeBIOS = "bios"
 )
 
 // Spec is the layout of a disk image.
 type Spec struct {
-	Size       string      `yaml:"size" json:"size"`
-	Table      string      `yaml:"table,omitempty" json:"table,omitempty"`
+	Size  string `yaml:"size" json:"size"`
+	Table string `yaml:"table,omitempty" json:"table,omitempty"`
+	// UUID identifies the disk: a UUID for a GPT, 8 hexadecimal digits for a
+	// DOS table. It is random if empty. On a DOS table the PARTUUIDs of the
+	// partitions derive from it.
+	UUID       string      `yaml:"uuid,omitempty" json:"uuid,omitempty"`
 	Partitions []Partition `yaml:"partitions,omitempty" json:"partitions,omitempty"`
 	MD         []MD        `yaml:"md,omitempty" json:"md,omitempty"`
 	LVM        []VG        `yaml:"lvm,omitempty" json:"lvm,omitempty"`
@@ -61,6 +72,13 @@ type Raid struct {
 type Partition struct {
 	Size string `yaml:"size,omitempty" json:"size,omitempty"`
 	Type string `yaml:"type" json:"type"`
+	// Active is the DOS boot flag, which tells the boot code in the MBR which
+	// partition to go on with.
+	Active bool `yaml:"active,omitempty" json:"active,omitempty"`
+	// Name and UUID are what Linux calls PARTLABEL and PARTUUID. Only a GPT
+	// can hold them. An empty UUID is random.
+	Name string `yaml:"name,omitempty" json:"name,omitempty"`
+	UUID string `yaml:"uuid,omitempty" json:"uuid,omitempty"`
 }
 
 // VG is an LVM volume group built from lvm-typed partitions (PVs, by 1-based
@@ -168,12 +186,51 @@ func (r Raid) Resolve(pvs int) (stripes, mirrors int, err error) {
 	return stripes, mirrors, nil
 }
 
+// reservedLVNames are the parts of a name that LVM keeps for the volumes it
+// hides inside others; lvcreate refuses them anywhere in a name.
+var reservedLVNames = []string{
+	"_cdata", "_cmeta", "_corig", "_cpool", "_cvol", "_imeta", "_iorig", "_mimage", "_mlog",
+	"_pmspare", "_rimage", "_rmeta", "_tdata", "_tmeta", "_vdata", "_vorigin", "_wcorig",
+}
+
+// CheckLVName reports an error if LVM keeps name for its own volumes.
+func CheckLVName(name string) error {
+	reserved := strings.HasPrefix(name, "snapshot") || strings.HasPrefix(name, "pvmove") ||
+		slices.ContainsFunc(reservedLVNames, func(part string) bool { return strings.Contains(name, part) })
+	if reserved {
+		return fmt.Errorf("lv name %q is reserved by LVM", name)
+	}
+	return nil
+}
+
 // minMDDevices is the fewest devices mdadm accepts per RAID level.
 var minMDDevices = map[int]int{0: 2, 1: 2, 4: 3, 5: 3, 6: 4, 10: 2}
 
+// maxPartitionName is the space for a name in a GPT entry, in UTF-16 units.
+const maxPartitionName = 36
+
+func checkPartitionName(name string) error {
+	if !utf8.ValidString(name) || strings.ContainsFunc(name, unicode.IsControl) {
+		return fmt.Errorf("name %q has characters that are not printable", name)
+	}
+	if n := len(utf16.Encode([]rune(name))); n > maxPartitionName {
+		return fmt.Errorf("name %q is longer than %d characters", name, maxPartitionName)
+	}
+	return nil
+}
+
+func checkUUID(id string) error {
+	if !uuidRe.MatchString(id) || strings.Trim(id, "0-") == "" {
+		return fmt.Errorf("invalid uuid %q", id)
+	}
+	return nil
+}
+
 var (
-	sizeRe = regexp.MustCompile(`^([0-9]+)([KMGT]?)(i?B)?$`)
-	nameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$`)
+	uuidRe  = regexp.MustCompile(`^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$`)
+	dosIDRe = regexp.MustCompile(`^[0-9A-Fa-f]{8}$`)
+	sizeRe  = regexp.MustCompile(`^([0-9]+)([KMGT]?)(i?B)?$`)
+	nameRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$`)
 )
 
 // Parse reads a YAML spec, rejecting unknown fields, and validates it.
@@ -184,10 +241,45 @@ func Parse(r io.Reader) (Spec, error) {
 	if err := dec.Decode(&s); err != nil {
 		return Spec{}, fmt.Errorf("parse spec: %w", err)
 	}
+	var extra yaml.Node
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		if err != nil {
+			return Spec{}, fmt.Errorf("parse spec: %w", err)
+		}
+		return Spec{}, errors.New("parse spec: more than one YAML document")
+	}
 	if err := s.Validate(); err != nil {
 		return Spec{}, err
 	}
 	return s, nil
+}
+
+// Warnings describes what is valid in s but probably a mistake.
+func (s Spec) Warnings() []string {
+	used := map[int]bool{}
+	for _, md := range s.MD {
+		for _, d := range md.Devices {
+			used[d] = true
+		}
+	}
+	for _, vg := range s.LVM {
+		for _, pv := range vg.PVs {
+			used[pv] = true
+		}
+	}
+	var out []string
+	for i, p := range s.Partitions {
+		if used[i+1] {
+			continue
+		}
+		switch p.Type {
+		case TypeLVM:
+			out = append(out, fmt.Sprintf("partition %d has type lvm but is in no volume group", i+1))
+		case TypeRAID:
+			out = append(out, fmt.Sprintf("partition %d has type raid but is in no array", i+1))
+		}
+	}
+	return out
 }
 
 // ParseSize parses sizes such as "512M", "1G" or "100MiB" (always binary).
@@ -242,15 +334,60 @@ func (s Spec) Validate() error {
 		return fmt.Errorf("partitions: too many partitions")
 	}
 
+	switch {
+	case s.UUID == "":
+	case s.Table == TableDOS:
+		if !dosIDRe.MatchString(s.UUID) || strings.Trim(s.UUID, "0") == "" {
+			return fmt.Errorf("uuid: %q must be 8 hexadecimal digits, not all zero, for a dos table", s.UUID)
+		}
+	default:
+		if err := checkUUID(s.UUID); err != nil {
+			return err
+		}
+	}
+
 	// 1MiB for the partition table/alignment up front, 1MiB for the GPT backup.
 	used := int64(2 * MiB)
+	active := 0
+	ids := map[string]bool{strings.ToLower(s.UUID): true}
 	for i, p := range s.Partitions {
 		n := i + 1
 		last := n == len(s.Partitions)
 		switch p.Type {
 		case TypeLinux, TypeEFI, TypeLVM, TypeSwap, TypeRAID:
+		case TypeBIOS:
+			if s.Table == TableDOS {
+				return fmt.Errorf("partition %d: type bios is for gpt; a dos table leaves room for the boot loader before the first partition", n)
+			}
 		default:
-			return fmt.Errorf("partition %d: unknown type %q (want linux, efi, lvm, swap or raid)", n, p.Type)
+			return fmt.Errorf("partition %d: unknown type %q (want linux, efi, bios, lvm, swap or raid)", n, p.Type)
+		}
+		if p.Active {
+			if s.Table != TableDOS {
+				return fmt.Errorf("partition %d: only a dos table has an active partition", n)
+			}
+			if active != 0 {
+				return fmt.Errorf("partition %d: partition %d is already active", n, active)
+			}
+			active = n
+		}
+		if p.Name != "" || p.UUID != "" {
+			if s.Table == TableDOS {
+				return fmt.Errorf("partition %d: a dos table cannot hold a name or uuid; set the uuid of the disk", n)
+			}
+			if err := checkPartitionName(p.Name); err != nil {
+				return fmt.Errorf("partition %d: %w", n, err)
+			}
+			if p.UUID != "" {
+				id := strings.ToLower(p.UUID)
+				if err := checkUUID(id); err != nil {
+					return fmt.Errorf("partition %d: %w", n, err)
+				}
+				if ids[id] {
+					return fmt.Errorf("partition %d: uuid %s is already used", n, p.UUID)
+				}
+				ids[id] = true
+			}
 		}
 		if p.Size == "" {
 			if !last {
@@ -321,6 +458,13 @@ func (s Spec) validateLVM() error {
 			return fmt.Errorf("lvm: duplicate volume group %q", vg.Name)
 		}
 		seenVG[vg.Name] = true
+		if vg.Name == "md" {
+			for _, lv := range vg.LVs {
+				if slices.ContainsFunc(s.MD, func(m MD) bool { return m.Name == lv.Name }) {
+					return fmt.Errorf("lvm md/%s: `sparsely write` could not tell it from the array %q; rename one", lv.Name, lv.Name)
+				}
+			}
+		}
 		if len(vg.PVs)+len(vg.MDs) == 0 {
 			return fmt.Errorf("lvm %s: needs at least one pv or md_pv", vg.Name)
 		}
@@ -356,6 +500,9 @@ func (s Spec) validateLVM() error {
 			if !nameRe.MatchString(lv.Name) {
 				return fmt.Errorf("lvm %s: invalid lv name %q", vg.Name, lv.Name)
 			}
+			if err := CheckLVName(lv.Name); err != nil {
+				return fmt.Errorf("lvm %s: %w", vg.Name, err)
+			}
 			if seenLV[lv.Name] {
 				return fmt.Errorf("lvm %s: duplicate lv %q", vg.Name, lv.Name)
 			}
@@ -377,8 +524,15 @@ func (s Spec) validateLVM() error {
 				}
 			}
 			if lv.Raid != nil {
-				if _, _, err := lv.Raid.Resolve(npv); err != nil {
+				_, mirrors, err := lv.Raid.Resolve(npv)
+				if err != nil {
 					return fmt.Errorf("%s: %w", where, err)
+				}
+				if lv.Raid.Level == "raid10" && mirrors != 1 {
+					return fmt.Errorf("%s: raid10 supports only 1 mirror, not %d", where, mirrors)
+				}
+				if lv.Grow {
+					return fmt.Errorf("%s: raid lvs cannot grow", where)
 				}
 			}
 		}

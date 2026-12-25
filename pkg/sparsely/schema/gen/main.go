@@ -23,8 +23,12 @@ const (
 	schemaID = "https://raw.githubusercontent.com/alexbathome/sparsely/main/pkg/sparsely/schema/sparsely.schema.json"
 
 	// These follow the syntax the spec package parses, less a size of zero.
-	namePattern   = `^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$`
-	sizePattern   = `^0*[1-9][0-9]*[KMGT]?(i?B)?$`
+	namePattern = `^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$`
+	sizePattern = `^0*[1-9][0-9]*[KMGT]?(i?B)?$`
+	uuidPattern = `^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$`
+	// The disk of a DOS table has 8 digits instead of a UUID.
+	diskIDPattern = `^[0-9A-Fa-f]{8}((-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})?$`
+	labelPattern  = `^[^\x00-\x1f\x7f-\x9f]*$`
 	lvSizePattern = `^(0*[1-9][0-9]*[KMGT]?(i?B)?|([1-9][0-9]?|100)%(FREE|VG))$`
 )
 
@@ -39,13 +43,17 @@ type field struct {
 var fields = map[string]field{
 	"size":       {"Size of the disk image, such as 8G or 512MiB. Units are binary, and it must be a multiple of 1MiB.", size(sizePattern)},
 	"table":      {"Partition table format. The default is gpt. A dos table holds at most 4 partitions.", enum(spec.TableGPT, spec.TableDOS)},
+	"uuid":       {"Identifier of the disk: a UUID for a gpt table, 8 hexadecimal digits for a dos table. Random by default.", diskID},
 	"partitions": {"Partitions in disk order. Arrays and volume groups refer to them by position, counting from 1.", items(0, 128)},
 	"md":         {"md (mdadm) arrays built from partitions of type raid.", nil},
 	"lvm":        {"LVM volume groups built from partitions of type lvm and md arrays.", nil},
 
 	"partitions.size": {"Size of the partition, such as 512M, in multiples of 1MiB. Only the last partition may omit it, to take the rest of the disk.", size(sizePattern)},
-	"partitions.type": {"What the partition is for. Use raid for members of an md array and lvm for physical volumes.",
-		enum(spec.TypeLinux, spec.TypeEFI, spec.TypeLVM, spec.TypeSwap, spec.TypeRAID)},
+	"partitions.type": {"What the partition is for. Use raid for members of an md array, lvm for physical volumes, and bios for the boot partition that GRUB needs to boot a gpt disk by BIOS.",
+		enum(spec.TypeLinux, spec.TypeEFI, spec.TypeLVM, spec.TypeSwap, spec.TypeRAID, spec.TypeBIOS)},
+	"partitions.active": {"Mark the partition that an MBR boot loader starts. Only for a dos table, and for at most one partition.", nil},
+	"partitions.name":   {"Name of the partition, which Linux calls PARTLABEL. Only for a gpt table.", label},
+	"partitions.uuid":   {"UUID of the partition, which Linux calls PARTUUID. Only for a gpt table. Random by default.", pattern(uuidPattern)},
 
 	"md.name":    {"Name of the array, unique among arrays.", name},
 	"md.level":   {"RAID level. Levels 0, 1 and 10 need at least 2 devices, 4 and 5 need 3, and 6 needs 4.", enum(0, 1, 4, 5, 6, 10)},
@@ -59,12 +67,12 @@ var fields = map[string]field{
 	"lvm.lvs.name": {"Name of the logical volume, unique within its volume group.", name},
 	"lvm.lvs.size": {"Size of the volume: absolute (10G), a share of the volume group (50%VG) or a share of its free space (100%FREE). Only the last volume may omit it, to take all remaining space.",
 		size(lvSizePattern)},
-	"lvm.lvs.grow": {"Extend the volume beyond its size into any space left once every volume exists. At most one volume per group may grow, and not alongside volumes sized by free space.", nil},
+	"lvm.lvs.grow": {"Extend the volume beyond its size into any space left once every volume exists. At most one volume per group may grow, not alongside volumes sized by free space, and not a RAID volume.", nil},
 	"lvm.lvs.raid": {"Make this a RAID volume across the physical volumes of its group.", nil},
 
 	"lvm.lvs.raid.level":   {"RAID level.", enum("raid0", "raid1", "raid5", "raid6", "raid10")},
 	"lvm.lvs.raid.stripes": {"Number of data stripes. By default raid0, raid5 and raid6 use every physical volume, and raid10 uses 2 stripes. Not for raid1.", atLeast(0)},
-	"lvm.lvs.raid.mirrors": {"Number of extra copies of the data, 1 by default. Only for raid1 and raid10.", atLeast(0)},
+	"lvm.lvs.raid.mirrors": {"Number of extra copies of the data, 1 by default. Only for raid1 and raid10, and raid10 allows only 1.", atLeast(0)},
 }
 
 func enum(values ...any) func(*jsonschema.Schema) {
@@ -102,6 +110,29 @@ func stringOrInteger(s *jsonschema.Schema) {
 	s.Type = ""
 	s.Extras = map[string]any{"type": []string{"string", "integer"}}
 	atLeast(0)(s)
+}
+
+func pattern(p string) func(*jsonschema.Schema) {
+	return func(s *jsonschema.Schema) { s.Pattern = p }
+}
+
+// diskID accepts numbers too, since 8 digits, possibly with an e among them,
+// are one in YAML. The parser sees them as written.
+func diskID(s *jsonschema.Schema) {
+	s.Type = ""
+	s.Extras = map[string]any{"type": []string{"string", "number"}}
+	atLeast(1)(s)
+	s.Pattern = diskIDPattern
+}
+
+// label limits a partition name to 36 characters. The limit is in UTF-16 units,
+// so a name with characters that take two can still be too long.
+func label(s *jsonschema.Schema) {
+	s.Type = ""
+	s.Extras = map[string]any{"type": []string{"string", "number"}}
+	high := uint64(36)
+	s.MaxLength = &high
+	s.Pattern = labelPattern
 }
 
 func name(s *jsonschema.Schema) {

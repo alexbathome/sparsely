@@ -71,6 +71,28 @@ type Array struct {
 // Size is the capacity of the array in bytes.
 func (a *Array) Size() int64 { return a.size }
 
+// StripeWidth is how much data one full stripe holds, in bytes: the I/O size
+// the kernel reports as optimal for the array. It is zero for RAID 1, which
+// has no stripes.
+func (a *Array) StripeWidth() int64 {
+	n := int64(len(a.members))
+	switch a.level {
+	case 0:
+		return a.chunk * n
+	case 4, 5:
+		return a.chunk * (n - 1)
+	case 6:
+		return a.chunk * (n - 2)
+	case 10:
+		// Two copies on an odd number of members only line up every two rows.
+		if n%2 == 0 {
+			n /= 2
+		}
+		return a.chunk * n
+	}
+	return 0
+}
+
 // Create writes the superblocks of the array described by cfg onto devs, which
 // are in the order of cfg.Devices.
 func Create(cfg spec.MD, devs []Device, opt Options) (*Array, error) {
@@ -325,19 +347,34 @@ func (a *Array) ReadAt(p []byte, off int64) (int, error) {
 
 // WriteAt implements io.WriterAt on the array. Bytes that already hold the
 // wanted value are not rewritten, so writing zeros keeps the image sparse.
+//
+// Every copy of a mirror is compared by itself: arrays made without an initial
+// sync can hold copies that differ where nothing was written. Parity is
+// updated rather than recomputed, as the kernel does, so parity that was wrong
+// before stays wrong.
 func (a *Array) WriteAt(p []byte, off int64) (int, error) {
 	return a.each(p, off, func(b []byte, loc location) error {
 		old := make([]byte, len(b))
 		if err := a.readMember(loc.data[0], old, a.copyOffset(loc, 0)); err != nil {
 			return err
 		}
-		if bytes.Equal(old, b) {
-			return nil
-		}
+		have := slices.Clone(old)
 		for i, m := range loc.data {
-			if err := a.writeMember(m, b, a.copyOffset(loc, i)); err != nil {
+			off := a.copyOffset(loc, i)
+			if i > 0 {
+				if err := a.readMember(m, have, off); err != nil {
+					return err
+				}
+			}
+			if bytes.Equal(have, b) {
+				continue
+			}
+			if err := a.writeMember(m, b, off); err != nil {
 				return err
 			}
+		}
+		if bytes.Equal(old, b) {
+			return nil // parity does not change
 		}
 		delta := slices.Clone(old)
 		for i := range delta {

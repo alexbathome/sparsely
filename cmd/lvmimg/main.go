@@ -1,9 +1,9 @@
 // Command lvmimg is a development tool for the offline LVM writer: it builds
 // the PV images of a spec's volume groups as plain files, without privileges,
-// for scripts/offline-lvm-acceptance.sh to activate with real LVM.
+// to look at or to activate by hand with real LVM.
 //
-// Partitions do not exist offline yet, so each lvm-typed partition that is a
-// PV becomes its own file, dir/pv<N>.img (N is the 1-based partition index).
+// Each lvm-typed partition that is a PV becomes its own file, dir/pv<N>.img
+// (N is the 1-based partition index).
 //
 //	lvmimg -spec spec.yaml -dir out            # write images, print manifest
 package main

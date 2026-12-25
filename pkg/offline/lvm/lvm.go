@@ -13,7 +13,6 @@ import (
 	"io"
 	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/alexbathome/sparsely/pkg/sparsely/spec"
@@ -22,9 +21,9 @@ import (
 const (
 	// DefaultExtentSize is LVM's default physical extent size (4 MiB).
 	DefaultExtentSize = 4 * spec.MiB
-	// DataStart is where the first extent of every PV begins (pe_start). LVM's
-	// default data alignment is 1 MiB, and the metadata area takes the space
-	// between the label sectors and it.
+	// DataStart is where the first extent of a PV begins (pe_start), unless
+	// Device.StripeWidth moves it. LVM's default data alignment is 1 MiB, and
+	// the metadata area takes the space between the label sectors and it.
 	DataStart = 1 * spec.MiB
 )
 
@@ -36,6 +35,17 @@ type Device struct {
 	// Hint is written as the PV's "device" hint in the text metadata. LVM only
 	// uses it as a hint and finds PVs by UUID. Empty omits it.
 	Hint string
+	// StripeWidth is the full stripe of the array the PV is on, in bytes, or
+	// zero. As pvcreate does, extents start at a multiple of it.
+	StripeWidth int64
+}
+
+// dataStart is pe_start on the device.
+func (d Device) dataStart() int64 {
+	if d.StripeWidth <= 0 || DataStart%d.StripeWidth == 0 {
+		return DataStart
+	}
+	return (DataStart + d.StripeWidth - 1) / d.StripeWidth * d.StripeWidth
 }
 
 // Pin fixes values that are otherwise random or taken from the clock.
@@ -121,8 +131,7 @@ type Segment struct {
 }
 
 var (
-	reservedSuffix = regexp.MustCompile(`_(mlog|mimage|rimage|rmeta|tdata|tmeta|pmspare|vorigin|cdata|cmeta|corig|vdata)(_|$)`)
-	percentRe      = regexp.MustCompile(`^([0-9]+)%(VG|FREE)$`)
+	percentRe = regexp.MustCompile(`^([0-9]+)%(VG|FREE)$`)
 )
 
 // Layout validates vg against pvs and works out where everything goes without
@@ -207,12 +216,16 @@ func Layout(vg spec.VG, pvs []Device, opt Options) (*VG, error) {
 			return nil, fmt.Errorf("lvm %s: pv %d has no device", vg.Name, i)
 		}
 		size := d.Size / SectorSize * SectorSize
-		pv := &PV{Name: "pv" + strconv.Itoa(i), Device: d, Size: size, Start: DataStart, hint: d.Hint}
-		pv.MDASize = DataStart - mdaStart
-		if size < DataStart+extent {
-			return nil, fmt.Errorf("lvm %s: pv %d is %d bytes; it needs at least %d (1 MiB of metadata plus one extent)", vg.Name, i, d.Size, DataStart+extent)
+		start := d.dataStart()
+		if start%SectorSize != 0 {
+			return nil, fmt.Errorf("lvm %s: pv %d: stripe width %d is not a multiple of %d", vg.Name, i, d.StripeWidth, SectorSize)
 		}
-		pv.Extents = (size - DataStart) / extent
+		pv := &PV{Name: "pv" + strconv.Itoa(i), Device: d, Size: size, Start: start, hint: d.Hint}
+		pv.MDASize = start - mdaStart
+		if size < start+extent {
+			return nil, fmt.Errorf("lvm %s: pv %d is %d bytes; it needs at least %d (%d of metadata plus one extent)", vg.Name, i, d.Size, start+extent, start)
+		}
+		pv.Extents = (size - start) / extent
 		if i < len(opt.Pin.PVs) && opt.Pin.PVs[i] != "" {
 			pv.UUID = opt.Pin.PVs[i]
 		} else {
@@ -518,8 +531,8 @@ func checkLVName(name string) error {
 	if err := checkName("logical volume", name); err != nil {
 		return err
 	}
-	if name == "snapshot" || name == "pvmove" || strings.HasPrefix(name, "pvmove") || reservedSuffix.MatchString(name) {
-		return fmt.Errorf("lvm: lv name %q is reserved by LVM", name)
+	if err := spec.CheckLVName(name); err != nil {
+		return fmt.Errorf("lvm: %w", err)
 	}
 	return nil
 }

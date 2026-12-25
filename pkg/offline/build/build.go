@@ -3,9 +3,14 @@
 package build
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
+	"math/rand/v2"
 	"os"
+	"time"
 
 	"github.com/alexbathome/sparsely/pkg/offline/disk"
 	"github.com/alexbathome/sparsely/pkg/offline/lvm"
@@ -16,7 +21,31 @@ import (
 // Image builds s into f, replacing its contents. The result is the disk,
 // s.Size bytes long, with every volume empty. f is left in an undefined state
 // if Image fails.
-func Image(f *os.File, s spec.Spec) error {
+func Image(f *os.File, s spec.Spec) error { return ImageWith(f, s, Options{}) }
+
+// Options tune ImageWith. The zero value is valid.
+type Options struct {
+	// Seed makes every identifier that the spec leaves out reproducible. Nil
+	// draws them from crypto/rand. The same spec, seed and Time give the same
+	// image, so images that may meet on one machine need different seeds.
+	Seed *uint64
+	// Time is the creation time in the metadata. Zero means time.Now().
+	Time time.Time
+}
+
+// seedFor derives the seed of one part of the image, so that no two parts get
+// the same identifiers.
+func (o Options) seedFor(part string) *uint64 {
+	if o.Seed == nil {
+		return nil
+	}
+	sum := sha256.Sum256(fmt.Appendf(nil, "%d %s", *o.Seed, part))
+	seed := binary.LittleEndian.Uint64(sum[:])
+	return &seed
+}
+
+// ImageWith is Image with options.
+func ImageWith(f *os.File, s spec.Spec, opt Options) error {
 	if err := s.Validate(); err != nil {
 		return err
 	}
@@ -29,7 +58,13 @@ func Image(f *os.File, s spec.Spec) error {
 		return err
 	}
 
-	extents, err := disk.Write(f, s)
+	var diskOptions disk.Options
+	if seed := opt.seedFor("disk"); seed != nil {
+		var key [32]byte
+		binary.LittleEndian.PutUint64(key[:], *seed)
+		diskOptions.Random = rand.NewChaCha8(key)
+	}
+	extents, err := disk.Write(f, s, diskOptions)
 	if err != nil {
 		return err
 	}
@@ -46,7 +81,7 @@ func Image(f *os.File, s spec.Spec) error {
 			p := partition(n)
 			members = append(members, md.Device{RW: p, Size: p.size})
 		}
-		a, err := md.Create(cfg, members, md.Options{})
+		a, err := md.Create(cfg, members, md.Options{Seed: opt.seedFor("md " + cfg.Name), Time: opt.Time})
 		if err != nil {
 			return err
 		}
@@ -59,9 +94,9 @@ func Image(f *os.File, s spec.Spec) error {
 			pvs = append(pvs, lvm.Device{W: p, Size: p.size})
 		}
 		for _, name := range vg.MDs {
-			pvs = append(pvs, lvm.Device{W: arrays[name], Size: arrays[name].Size()})
+			pvs = append(pvs, lvm.Device{W: arrays[name], Size: arrays[name].Size(), StripeWidth: arrays[name].StripeWidth()})
 		}
-		if _, err := lvm.Create(vg, pvs, lvm.Options{}); err != nil {
+		if _, err := lvm.Create(vg, pvs, lvm.Options{Seed: opt.seedFor("vg " + vg.Name), Time: opt.Time}); err != nil {
 			return err
 		}
 	}

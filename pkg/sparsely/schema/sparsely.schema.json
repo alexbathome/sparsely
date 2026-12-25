@@ -21,6 +21,15 @@
       ],
       "description": "Partition table format. The default is gpt. A dos table holds at most 4 partitions."
     },
+    "uuid": {
+      "minimum": 1,
+      "pattern": "^[0-9A-Fa-f]{8}((-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})?$",
+      "description": "Identifier of the disk: a UUID for a gpt table, 8 hexadecimal digits for a dos table. Random by default.",
+      "type": [
+        "string",
+        "number"
+      ]
+    },
     "partitions": {
       "items": {
         "properties": {
@@ -42,9 +51,28 @@
               "efi",
               "lvm",
               "swap",
-              "raid"
+              "raid",
+              "bios"
             ],
-            "description": "What the partition is for. Use raid for members of an md array and lvm for physical volumes."
+            "description": "What the partition is for. Use raid for members of an md array, lvm for physical volumes, and bios for the boot partition that GRUB needs to boot a gpt disk by BIOS."
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Mark the partition that an MBR boot loader starts. Only for a dos table, and for at most one partition."
+          },
+          "name": {
+            "maxLength": 36,
+            "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]*$",
+            "description": "Name of the partition, which Linux calls PARTLABEL. Only for a gpt table.",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "uuid": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$",
+            "description": "UUID of the partition, which Linux calls PARTUUID. Only for a gpt table. Random by default."
           }
         },
         "additionalProperties": false,
@@ -162,7 +190,7 @@
                 },
                 "grow": {
                   "type": "boolean",
-                  "description": "Extend the volume beyond its size into any space left once every volume exists. At most one volume per group may grow, and not alongside volumes sized by free space."
+                  "description": "Extend the volume beyond its size into any space left once every volume exists. At most one volume per group may grow, not alongside volumes sized by free space, and not a RAID volume."
                 },
                 "raid": {
                   "properties": {
@@ -185,7 +213,7 @@
                     "mirrors": {
                       "type": "integer",
                       "minimum": 0,
-                      "description": "Number of extra copies of the data, 1 by default. Only for raid1 and raid10."
+                      "description": "Number of extra copies of the data, 1 by default. Only for raid1 and raid10, and raid10 allows only 1."
                     }
                   },
                   "additionalProperties": false,

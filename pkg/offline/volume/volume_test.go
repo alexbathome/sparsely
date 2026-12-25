@@ -186,3 +186,103 @@ func TestFillStaysSparse(t *testing.T) {
 		t.Errorf("writing zeros grew the image from %d to %d bytes", before, after)
 	}
 }
+
+// TestFillAlignsMirrors checks the whole path: Fill must not trust that a block
+// matching on one copy matches on the others.
+func TestFillAlignsMirrors(t *testing.T) {
+	const content = "the same on both"
+	for _, name := range []string{"onmd/root", "vg/r1", "vg/r10"} {
+		t.Run(name, func(t *testing.T) {
+			path := buildImage(t, layout)
+			f, vols := open(t, path)
+			fill := func() {
+				t.Helper()
+				v, err := volume.Lookup(vols, name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := v.Fill(strings.NewReader(content)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			offsets := func() []int64 {
+				t.Helper()
+				raw, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var out []int64
+				for at := 0; ; {
+					i := bytes.Index(raw[at:], []byte(content))
+					if i < 0 {
+						return out
+					}
+					out = append(out, int64(at+i))
+					at += i + 1
+				}
+			}
+			fill()
+			copies := offsets()
+			if len(copies) != 2 {
+				t.Fatalf("content is at %v, want two copies", copies)
+			}
+			for _, off := range copies {
+				if _, err := f.WriteAt(make([]byte, len(content)), off); err != nil {
+					t.Fatal(err)
+				}
+				fill()
+				if got := offsets(); !slices.Equal(got, copies) {
+					t.Errorf("copies after losing the one at %d and writing again: got %v, want %v", off, got, copies)
+				}
+			}
+		})
+	}
+}
+
+// TestFillReplacesContents writes a short source over a full volume: nothing
+// of the old contents may remain, nor the space they took.
+func TestFillReplacesContents(t *testing.T) {
+	path := buildImage(t, layout)
+	_, vols := open(t, path)
+	used := func() int64 {
+		t.Helper()
+		var st syscall.Stat_t
+		if err := syscall.Stat(path, &st); err != nil {
+			t.Fatal(err)
+		}
+		return st.Blocks * 512
+	}
+	for _, name := range writable {
+		t.Run(name, func(t *testing.T) {
+			v, err := volume.Lookup(vols, name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := used()
+			if _, err := v.Fill(bytes.NewReader(bytes.Repeat([]byte{0xa5}, int(v.Size)))); err != nil {
+				t.Fatal(err)
+			}
+			const content = "short"
+			n, err := v.Fill(strings.NewReader(content))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n != int64(len(content)) {
+				t.Errorf("Fill: got %d bytes, want %d", n, len(content))
+			}
+			got := make([]byte, v.Size)
+			if _, err := v.ReadAt(got, 0); err != nil {
+				t.Fatal(err)
+			}
+			want := make([]byte, v.Size)
+			copy(want, content)
+			if !bytes.Equal(got, want) {
+				t.Error("old contents are left after the new ones")
+			}
+			// A block for the content on each copy or parity member.
+			if grown := used() - before; grown > 64<<10 {
+				t.Errorf("the image still uses %d more bytes than before", grown)
+			}
+		})
+	}
+}

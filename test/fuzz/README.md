@@ -43,6 +43,7 @@ A root fuzz run that fails or is interrupted can leave two things behind:
 | Raid LVs | `FuzzRaidLVWrite`, `FuzzRaidMetadata` | independent parity and superblock checks |
 | md | `FuzzMDReadWrite`, `FuzzMDSparse`, `FuzzMDExamine` | parity invariants, `mdadm --examine` |
 | Images | `FuzzBuildImage` | `sfdisk`, `mdadm`, `pvck` |
+| | `FuzzFindDamaged` | no panic, no volume outside the disk |
 | LVM (root) | `FuzzLVCreateParity` | `lvcreate` on the same spec |
 | | `FuzzLVMActivates` | the kernel reading our volumes |
 | md (root) | `FuzzMdadmParity`, `FuzzKernelReadsMD` | `mdadm --create`, the kernel |
@@ -63,7 +64,6 @@ delete its skip.
 | Raid LVs with extents under 64 KiB are accepted but cannot be written | `FuzzRaidSmallExtents` |
 | A raid1 or raid10 percentage under one extent per image is refused, where `lvcreate` rounds up | `FuzzLVCreateParity` |
 | PVs under 2 MiB are accepted, but LVM ignores them | `FuzzSmallPVs` |
-| `spec.Validate` accepts LV names that LVM reserves | `FuzzAcceptedNamesBuild` |
 | Too many LVs overflow the metadata area after writing has started | `FuzzMetadataLimit` |
 | RAID 1 is sized to 4 KiB, where `mdadm` rounds down to 64 KiB | `FuzzMdadmParity` |
 | md accepts members with under 10 sectors of data, which the kernel refuses | `FuzzMDTinyMembers`, root md targets |

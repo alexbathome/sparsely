@@ -17,8 +17,9 @@ func Command() *cobra.Command {
 		Use:   "write IMAGE VOLUME SOURCE",
 		Short: "Copy a filesystem image into a volume",
 		Long: "Copies SOURCE (a file such as mkfs makes, or - for stdin) to the start of VOLUME " +
-			"inside IMAGE. VOLUME is p<N>, md/<array> or <vg>/<lv>, as `sparsely ls` lists them. " +
-			"Mirrors and parity are kept up to date. The image is changed in place and must not be in use. " +
+			"inside IMAGE, and clears the rest of it. VOLUME is p<N>, md/<array> or <vg>/<lv>, as `sparsely ls` lists them. " +
+			"Mirrors and parity are kept up to date. The image is changed in place and must not be in use: " +
+			"one attached to a loop device is refused, but a virtual machine using it goes unnoticed. " +
 			"A SOURCE of unknown size that turns out too large leaves the volume partly written.",
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -42,6 +43,9 @@ func run(image, name, source string, stdin io.Reader) (n int64, err error) {
 			err = cerr
 		}
 	}()
+	if err := claim(f, sysBlock); err != nil {
+		return 0, err
+	}
 	fi, err := f.Stat()
 	if err != nil {
 		return 0, err

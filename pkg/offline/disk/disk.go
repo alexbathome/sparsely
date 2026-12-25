@@ -10,7 +10,9 @@ import (
 	"hash/crc32"
 	"io"
 	"math"
+	"strconv"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/alexbathome/sparsely/pkg/sparsely/spec"
 )
@@ -27,6 +29,7 @@ const (
 	gptHeaderLen  = 92
 	gptRevision   = 0x00010000
 	mbrProtective = 0xee
+	mbrActive     = 0x80
 	mbrEntries    = 446
 	mbrSignature  = 440
 )
@@ -37,6 +40,7 @@ var gptTypes = map[string]string{
 	spec.TypeLVM:   "E6D6D379-F507-44C2-A23C-238F2A3DF928",
 	spec.TypeSwap:  "0657FD6D-A4AB-43C4-84E5-0933C84B4F4F",
 	spec.TypeRAID:  "A19D880F-05FC-4D3B-A006-743F0F84911E",
+	spec.TypeBIOS:  "21686148-6449-6E6F-744E-656564454649",
 }
 
 var dosTypes = map[string]byte{
@@ -52,10 +56,20 @@ type Extent struct {
 	Start, Size int64
 }
 
+// Options tune Write. The zero value is valid.
+type Options struct {
+	// Random is where identifiers that the spec leaves out come from. Nil
+	// means crypto/rand.
+	Random io.Reader
+}
+
 // Write puts the partition table of s on w, which is a disk of s.Size bytes,
 // and returns where each partition of s lies. The spec must be valid. With no
 // partitions, nothing is written.
-func Write(w io.WriterAt, s spec.Spec) ([]Extent, error) {
+func Write(w io.WriterAt, s spec.Spec, opt Options) ([]Extent, error) {
+	if opt.Random == nil {
+		opt.Random = crand.Reader
+	}
 	if len(s.Partitions) == 0 {
 		return nil, nil
 	}
@@ -81,9 +95,9 @@ func Write(w io.WriterAt, s spec.Spec) ([]Extent, error) {
 	}
 
 	if gpt {
-		return extents, writeGPT(w, total, s.Partitions, extents)
+		return extents, writeGPT(w, total, s, extents, opt.Random)
 	}
-	return extents, writeDOS(w, total, s.Partitions, extents)
+	return extents, writeDOS(w, total, s, extents, opt.Random)
 }
 
 func writeAt(w io.WriterAt, b []byte, sector int64) error {
@@ -111,16 +125,25 @@ func mbrEntry(b []byte, kind byte, first, sectors int64) {
 	binary.LittleEndian.PutUint32(b[12:], uint32(sectors))
 }
 
-func writeDOS(w io.WriterAt, total int64, parts []spec.Partition, extents []Extent) error {
+func writeDOS(w io.WriterAt, total int64, s spec.Spec, extents []Extent, random io.Reader) error {
 	if total > math.MaxUint32 {
 		return fmt.Errorf("disk: a dos table cannot describe a disk of %d sectors", total)
 	}
 	mbr := make([]byte, sectorSize)
-	if _, err := crand.Read(mbr[mbrSignature : mbrSignature+4]); err != nil {
+	if s.UUID != "" {
+		id, err := strconv.ParseUint(s.UUID, 16, 32)
+		if err != nil {
+			return fmt.Errorf("disk: id: %w", err)
+		}
+		binary.LittleEndian.PutUint32(mbr[mbrSignature:], uint32(id))
+	} else if _, err := io.ReadFull(random, mbr[mbrSignature:mbrSignature+4]); err != nil {
 		return fmt.Errorf("disk: id: %w", err)
 	}
-	for i, p := range parts {
+	for i, p := range s.Partitions {
 		mbrEntry(mbr[mbrEntries+16*i:], dosTypes[p.Type], extents[i].Start/sectorSize, extents[i].Size/sectorSize)
+		if p.Active {
+			mbr[mbrEntries+16*i] = mbrActive
+		}
 	}
 	mbr[510], mbr[511] = 0x55, 0xaa
 	return writeAt(w, mbr, 0)
@@ -168,9 +191,9 @@ func encodeGUID(s string) ([16]byte, error) {
 }
 
 // randomGUID returns a version 4 GUID in on-disk form.
-func randomGUID() ([16]byte, error) {
+func randomGUID(random io.Reader) ([16]byte, error) {
 	var g [16]byte
-	if _, err := crand.Read(g[:]); err != nil {
+	if _, err := io.ReadFull(random, g[:]); err != nil {
 		return g, fmt.Errorf("disk: guid: %w", err)
 	}
 	g[7] = g[7]&0x0f | 0x40
@@ -178,14 +201,28 @@ func randomGUID() ([16]byte, error) {
 	return g, nil
 }
 
-func writeGPT(w io.WriterAt, total int64, parts []spec.Partition, extents []Extent) error {
+// guid returns id in on-disk form, or a random GUID if it is empty.
+func guid(id string, random io.Reader) ([16]byte, error) {
+	if id == "" {
+		return randomGUID(random)
+	}
+	return encodeGUID(id)
+}
+
+// formatGUID is the inverse of encodeGUID, in lower case as Linux prints it.
+func formatGUID(g [16]byte) string {
+	return fmt.Sprintf("%08x-%04x-%04x-%x-%x", binary.LittleEndian.Uint32(g[0:]),
+		binary.LittleEndian.Uint16(g[4:]), binary.LittleEndian.Uint16(g[6:]), g[8:10], g[10:])
+}
+
+func writeGPT(w io.WriterAt, total int64, s spec.Spec, extents []Extent, random io.Reader) error {
 	entries := make([]byte, gptArrayLen*sectorSize)
-	for i, p := range parts {
+	for i, p := range s.Partitions {
 		kind, err := encodeGUID(gptTypes[p.Type])
 		if err != nil {
 			return err
 		}
-		id, err := randomGUID()
+		id, err := guid(p.UUID, random)
 		if err != nil {
 			return err
 		}
@@ -194,11 +231,14 @@ func writeGPT(w io.WriterAt, total int64, parts []spec.Partition, extents []Exte
 			FirstLBA: uint64(extents[i].Start / sectorSize),
 			LastLBA:  uint64((extents[i].Start+extents[i].Size)/sectorSize - 1),
 		}
+		for j, u := range utf16.Encode([]rune(p.Name)) {
+			binary.LittleEndian.PutUint16(e.Name[2*j:], u)
+		}
 		if _, err := binary.Encode(entries[i*gptEntryLen:], binary.LittleEndian, e); err != nil {
 			return fmt.Errorf("disk: encode entry: %w", err)
 		}
 	}
-	diskID, err := randomGUID()
+	diskID, err := guid(s.UUID, random)
 	if err != nil {
 		return err
 	}
