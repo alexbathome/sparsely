@@ -34,6 +34,6 @@ func Command() *cobra.Command {
 			return cli.PrintVolumes(cmd.OutOrStdout(), vols, asJSON)
 		},
 	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "print a JSON array of objects with name, bytes and, if the volume is not writable, holds")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print a JSON array of objects with name, bytes and, where they apply, holds, partuuid and partlabel")
 	return cmd
 }

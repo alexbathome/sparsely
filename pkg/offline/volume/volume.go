@@ -33,6 +33,9 @@ type Volume struct {
 	// Holds says what is built on the volume, making it unwritable: writing
 	// there would destroy that. It is empty for a writable volume.
 	Holds string
+	// PartUUID and PartLabel identify a partition to Linux, which accepts
+	// them in fstab and on the kernel command line.
+	PartUUID, PartLabel string
 
 	data Storage
 }
@@ -62,7 +65,7 @@ func Find(d Storage, size int64) ([]Volume, error) {
 	arrays := map[[16]byte][]md.OpenMember{}
 	var order [][16]byte
 	for _, p := range parts {
-		v := Volume{Name: "p" + strconv.Itoa(p.Number), Size: p.Size, data: window{d, p.Start, p.Size}}
+		v := Volume{Name: "p" + strconv.Itoa(p.Number), Size: p.Size, PartUUID: p.UUID, PartLabel: p.Name, data: window{d, p.Start, p.Size}}
 		isPV, err := examinePV(&v)
 		if err != nil {
 			return nil, err

@@ -19,6 +19,23 @@ To check a spec and see the sizes everything comes to, without making an image:
 go run ./cmd/sparsely validate -f example.yaml
 ```
 
+## Identifiers
+
+Partitions get random UUIDs, which `sparsely ls` shows. To know them in advance,
+for fstab or the kernel command line, set them; a GPT also holds a name:
+
+```yaml
+uuid: 0a4c1f0e-5d3b-4f57-9a55-0c1d6f3f7f10    # of the disk; 8 hex digits on a DOS table
+partitions:
+  - {type: linux, name: root, uuid: 6b8f7f5e-2f0b-4c1e-8f43-1d2f5a9c3b77}  # PARTLABEL=root
+```
+
+On a DOS table, partition N has the PARTUUID `<uuid of the disk>-<N, two digits>`.
+
+`build --seed N` derives every identifier that the spec leaves out from N. With
+`SOURCE_DATE_EPOCH` set as well, the same spec gives the same image every time.
+Two disks used on one machine need different seeds.
+
 ## Filling volumes
 
 Make a filesystem in a file with the usual tools, then copy it into a volume:

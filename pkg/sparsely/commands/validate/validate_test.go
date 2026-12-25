@@ -8,7 +8,7 @@ import (
 )
 
 func TestCommand(t *testing.T) {
-	const lvm = "size: 32M\npartitions: [{size: 8M, type: raid}, {type: lvm}]\nlvm: [{name: vg, pvs: [2], lvs: [{name: a, size: SIZE}]}]\n"
+	const lvm = "size: 32M\npartitions: [{size: 8M, type: raid, uuid: 11111111-2222-4333-8444-555555555555}, {type: lvm}]\nlvm: [{name: vg, pvs: [2], lvs: [{name: a, size: SIZE}]}]\n"
 	tests := []struct {
 		name, spec string
 		want       string // on stdout
@@ -18,16 +18,16 @@ func TestCommand(t *testing.T) {
 		{
 			name: "sizes and warnings",
 			spec: strings.ReplaceAll(lvm, "SIZE", "50%VG"),
-			want: `NAME  BYTES     HOLDS
-p1    8388608   -
-p2    23068672  an LVM physical volume
-vg/a  8388608   -
+			want: `NAME  BYTES     PARTUUID                              HOLDS
+p1    8388608   11111111-2222-4333-8444-555555555555  -
+p2    23068672  -                                     an LVM physical volume
+vg/a  8388608   -                                     -
 `,
 			wantStderr: "partition 1 has type raid but is in no array",
 		},
 		{name: "does not fit", spec: strings.ReplaceAll(lvm, "SIZE", "1G"), wantErr: "insufficient free space"},
 		{name: "invalid", spec: "size: lots\n", wantErr: "invalid size"},
-		{name: "no partitions", spec: "size: 2M\n", want: "NAME  BYTES  HOLDS\n"},
+		{name: "no partitions", spec: "size: 2M\n", want: "NAME  BYTES  PARTUUID  HOLDS\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

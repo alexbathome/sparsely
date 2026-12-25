@@ -92,7 +92,7 @@ func TestMatchesSfdisk(t *testing.T) {
 				t.Fatal(err)
 			}
 			ours := image(t, tt.spec.DiskBytes())
-			extents, err := Write(ours, tt.spec)
+			extents, err := Write(ours, tt.spec, Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -137,7 +137,7 @@ func TestMatchesSfdisk(t *testing.T) {
 func TestGPTVerifies(t *testing.T) {
 	s := spec.Spec{Size: "64M", Partitions: []spec.Partition{{Type: spec.TypeLinux}}}
 	f := image(t, s.DiskBytes())
-	if _, err := Write(f, s); err != nil {
+	if _, err := Write(f, s, Options{}); err != nil {
 		t.Fatal(err)
 	}
 	out, err := exec.Command(tool(t, "sfdisk"), "--verify", f.Name()).CombinedOutput()

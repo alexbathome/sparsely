@@ -12,7 +12,7 @@ import (
 )
 
 func TestCommand(t *testing.T) {
-	sp, err := spec.Parse(strings.NewReader("size: 32M\npartitions: [{size: 8M, type: linux}, {type: lvm}]\nlvm: [{name: vg, pvs: [2], lvs: [{name: a}]}]\n"))
+	sp, err := spec.Parse(strings.NewReader("size: 32M\npartitions: [{size: 8M, type: linux, name: root fs, uuid: 11111111-2222-4333-8444-555555555555}, {type: lvm, uuid: AAAAAAAA-bbbb-4ccc-8ddd-eeeeeeeeeeee}]\nlvm: [{name: vg, pvs: [2], lvs: [{name: a}]}]\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,10 +41,10 @@ func TestCommand(t *testing.T) {
 		{
 			name: "table",
 			args: []string{image},
-			want: `NAME  BYTES     HOLDS
-p1    8388608   -
-p2    23068672  an LVM physical volume
-vg/a  20971520  -
+			want: `NAME  BYTES     PARTUUID                              HOLDS
+p1    8388608   11111111-2222-4333-8444-555555555555  -
+p2    23068672  aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee  an LVM physical volume
+vg/a  20971520  -                                     -
 `,
 		},
 		{
@@ -53,12 +53,15 @@ vg/a  20971520  -
 			want: `[
   {
     "name": "p1",
-    "bytes": 8388608
+    "bytes": 8388608,
+    "partuuid": "11111111-2222-4333-8444-555555555555",
+    "partlabel": "root fs"
   },
   {
     "name": "p2",
     "bytes": 23068672,
-    "holds": "an LVM physical volume"
+    "holds": "an LVM physical volume",
+    "partuuid": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
   },
   {
     "name": "vg/a",

@@ -197,7 +197,7 @@ func FuzzPartitionsSfdisk(f *testing.F) {
 
 		ours := filepath.Join(dir, "sparsely.img")
 		file := sparseFile(t, ours, sp.DiskBytes())
-		extents, err := disk.Write(file, sp)
+		extents, err := disk.Write(file, sp, disk.Options{})
 		if err != nil {
 			t.Fatalf("disk.Write rejects a valid spec: %v\n%+v", err, sp)
 		}
@@ -263,7 +263,7 @@ func FuzzPartitionsVerify(f *testing.F) {
 		}
 		path := filepath.Join(t.TempDir(), "disk.img")
 		file := sparseFile(t, path, sp.DiskBytes())
-		if _, err := disk.Write(file, sp); err != nil {
+		if _, err := disk.Write(file, sp, disk.Options{}); err != nil {
 			t.Fatal(err)
 		}
 		if err := file.Close(); err != nil {

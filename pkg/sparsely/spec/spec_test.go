@@ -65,6 +65,16 @@ func TestInvalid(t *testing.T) {
 		"bios on dos":        "size: 1G\ntable: dos\npartitions: [{size: 1M, type: bios}]\n",
 		"active on gpt":      "size: 1G\npartitions: [{size: 1M, type: linux, active: true}]\n",
 		"two active":         "size: 1G\ntable: dos\npartitions: [{size: 1M, type: linux, active: true}, {size: 1M, type: linux, active: true}]\n",
+		"disk uuid":          "size: 1G\nuuid: nope\n",
+		"zero uuid":          "size: 1G\nuuid: 00000000-0000-0000-0000-000000000000\n",
+		"dos uuid":           "size: 1G\ntable: dos\nuuid: 11111111-2222-4333-8444-555555555555\n",
+		"partition uuid":     "size: 1G\npartitions: [{type: linux, uuid: xyz}]\n",
+		"same uuid":          "size: 1G\npartitions: [{size: 1M, type: linux, uuid: AAAAAAAA-bbbb-4ccc-8ddd-eeeeeeeeeeee}, {type: linux, uuid: aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee}]\n",
+		"uuid of the disk":   "size: 1G\nuuid: 11111111-2222-4333-8444-555555555555\npartitions: [{type: linux, uuid: 11111111-2222-4333-8444-555555555555}]\n",
+		"dos partition uuid": "size: 1G\ntable: dos\npartitions: [{type: linux, uuid: 11111111-2222-4333-8444-555555555555}]\n",
+		"dos partition name": "size: 1G\ntable: dos\npartitions: [{type: linux, name: x}]\n",
+		"long name":          "size: 1G\npartitions: [{type: linux, name: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}]\n",
+		"control in name":    "size: 1G\npartitions: [{type: linux, name: \"a\\tb\"}]\n",
 		"dos 5 parts":        "size: 1G\ntable: dos\npartitions:\n  - {size: 1M, type: linux}\n  - {size: 1M, type: linux}\n  - {size: 1M, type: linux}\n  - {size: 1M, type: linux}\n  - {size: 1M, type: linux}\n",
 	}
 	for name, y := range cases {

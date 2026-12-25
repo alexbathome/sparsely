@@ -9,6 +9,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 )
@@ -37,8 +40,12 @@ const (
 
 // Spec is the layout of a disk image.
 type Spec struct {
-	Size       string      `yaml:"size" json:"size"`
-	Table      string      `yaml:"table,omitempty" json:"table,omitempty"`
+	Size  string `yaml:"size" json:"size"`
+	Table string `yaml:"table,omitempty" json:"table,omitempty"`
+	// UUID identifies the disk: a UUID for a GPT, 8 hexadecimal digits for a
+	// DOS table. It is random if empty. On a DOS table the PARTUUIDs of the
+	// partitions derive from it.
+	UUID       string      `yaml:"uuid,omitempty" json:"uuid,omitempty"`
 	Partitions []Partition `yaml:"partitions,omitempty" json:"partitions,omitempty"`
 	MD         []MD        `yaml:"md,omitempty" json:"md,omitempty"`
 	LVM        []VG        `yaml:"lvm,omitempty" json:"lvm,omitempty"`
@@ -68,6 +75,10 @@ type Partition struct {
 	// Active is the DOS boot flag, which tells the boot code in the MBR which
 	// partition to go on with.
 	Active bool `yaml:"active,omitempty" json:"active,omitempty"`
+	// Name and UUID are what Linux calls PARTLABEL and PARTUUID. Only a GPT
+	// can hold them. An empty UUID is random.
+	Name string `yaml:"name,omitempty" json:"name,omitempty"`
+	UUID string `yaml:"uuid,omitempty" json:"uuid,omitempty"`
 }
 
 // VG is an LVM volume group built from lvm-typed partitions (PVs, by 1-based
@@ -195,9 +206,31 @@ func CheckLVName(name string) error {
 // minMDDevices is the fewest devices mdadm accepts per RAID level.
 var minMDDevices = map[int]int{0: 2, 1: 2, 4: 3, 5: 3, 6: 4, 10: 2}
 
+// maxPartitionName is the space for a name in a GPT entry, in UTF-16 units.
+const maxPartitionName = 36
+
+func checkPartitionName(name string) error {
+	if !utf8.ValidString(name) || strings.ContainsFunc(name, unicode.IsControl) {
+		return fmt.Errorf("name %q has characters that are not printable", name)
+	}
+	if n := len(utf16.Encode([]rune(name))); n > maxPartitionName {
+		return fmt.Errorf("name %q is longer than %d characters", name, maxPartitionName)
+	}
+	return nil
+}
+
+func checkUUID(id string) error {
+	if !uuidRe.MatchString(id) || strings.Trim(id, "0-") == "" {
+		return fmt.Errorf("invalid uuid %q", id)
+	}
+	return nil
+}
+
 var (
-	sizeRe = regexp.MustCompile(`^([0-9]+)([KMGT]?)(i?B)?$`)
-	nameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$`)
+	uuidRe  = regexp.MustCompile(`^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$`)
+	dosIDRe = regexp.MustCompile(`^[0-9A-Fa-f]{8}$`)
+	sizeRe  = regexp.MustCompile(`^([0-9]+)([KMGT]?)(i?B)?$`)
+	nameRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$`)
 )
 
 // Parse reads a YAML spec, rejecting unknown fields, and validates it.
@@ -301,9 +334,22 @@ func (s Spec) Validate() error {
 		return fmt.Errorf("partitions: too many partitions")
 	}
 
+	switch {
+	case s.UUID == "":
+	case s.Table == TableDOS:
+		if !dosIDRe.MatchString(s.UUID) || strings.Trim(s.UUID, "0") == "" {
+			return fmt.Errorf("uuid: %q must be 8 hexadecimal digits, not all zero, for a dos table", s.UUID)
+		}
+	default:
+		if err := checkUUID(s.UUID); err != nil {
+			return err
+		}
+	}
+
 	// 1MiB for the partition table/alignment up front, 1MiB for the GPT backup.
 	used := int64(2 * MiB)
 	active := 0
+	ids := map[string]bool{strings.ToLower(s.UUID): true}
 	for i, p := range s.Partitions {
 		n := i + 1
 		last := n == len(s.Partitions)
@@ -324,6 +370,24 @@ func (s Spec) Validate() error {
 				return fmt.Errorf("partition %d: partition %d is already active", n, active)
 			}
 			active = n
+		}
+		if p.Name != "" || p.UUID != "" {
+			if s.Table == TableDOS {
+				return fmt.Errorf("partition %d: a dos table cannot hold a name or uuid; set the uuid of the disk", n)
+			}
+			if err := checkPartitionName(p.Name); err != nil {
+				return fmt.Errorf("partition %d: %w", n, err)
+			}
+			if p.UUID != "" {
+				id := strings.ToLower(p.UUID)
+				if err := checkUUID(id); err != nil {
+					return fmt.Errorf("partition %d: %w", n, err)
+				}
+				if ids[id] {
+					return fmt.Errorf("partition %d: uuid %s is already used", n, p.UUID)
+				}
+				ids[id] = true
+			}
 		}
 		if p.Size == "" {
 			if !last {

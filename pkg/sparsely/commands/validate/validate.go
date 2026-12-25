@@ -66,5 +66,11 @@ func volumes(sp spec.Spec) (vols []volume.Volume, err error) {
 	if err != nil {
 		return nil, fmt.Errorf("read back: %w", err)
 	}
+	// Identifiers that the spec leaves out would be different ones in build.
+	for i, p := range sp.Partitions {
+		if p.UUID == "" && (sp.Table != spec.TableDOS || sp.UUID == "") {
+			vols[i].PartUUID = ""
+		}
+	}
 	return vols, nil
 }
