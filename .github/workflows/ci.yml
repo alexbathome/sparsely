@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install the tools that tests compare with
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends lvm2 mdadm gdisk
+      - name: gofmt
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+      - name: go vet
+        run: |
+          go vet ./...
+          go vet -tags=integration,osimage ./...
+      - run: go test ./...
+      - name: Build for other systems
+        run: |
+          GOOS=darwin go build ./...
+          GOOS=windows go build ./...
+
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install LVM, mdadm and the kernel's raid modules
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends lvm2 mdadm gdisk dosfstools "linux-modules-extra-$(uname -r)"
+          sudo modprobe -a loop dm-mod dm-raid raid0 raid1 raid456 raid10
+      - run: go test -tags=integration -exec sudo ./...
