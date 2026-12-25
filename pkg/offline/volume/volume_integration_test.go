@@ -8,10 +8,8 @@ package volume_test
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alexbathome/sparsely/internal/mdtest"
 	"github.com/alexbathome/sparsely/pkg/sparsely/commands/write"
 )
 
@@ -60,19 +59,6 @@ func command(t *testing.T, args ...string) string {
 		t.Fatalf("%s: %v\n%s%s", strings.Join(args, " "), err, &stdout, &stderr)
 	}
 	return strings.TrimSpace(stdout.String())
-}
-
-// freeArray returns an md device path whose number is unused. Left to pick one,
-// mdadm can choose a stopped device that the kernel has not yet removed.
-func freeArray(t *testing.T) string {
-	t.Helper()
-	for n := 200; n < 512; n++ {
-		if _, err := os.Stat(fmt.Sprintf("/sys/block/md%d", n)); errors.Is(err, fs.ErrNotExist) {
-			return fmt.Sprintf("/dev/md%d", n)
-		}
-	}
-	t.Fatal("no free md device number")
-	return ""
 }
 
 // system is the image brought up on this machine.
@@ -133,7 +119,7 @@ func (s *system) up(t *testing.T) {
 		s.prefix + "md": {part(4), part(5)},
 		s.prefix + "pv": {part(6), part(7), part(8)},
 	} {
-		dev := freeArray(t)
+		dev := mdtest.FreeArray(t)
 		command(t, append([]string{"mdadm", "--assemble", dev}, members...)...)
 		s.arrays[name] = dev
 		accept += fmt.Sprintf(`"a|^%s$|", `, dev)
