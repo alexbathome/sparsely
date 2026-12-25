@@ -43,9 +43,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Install LVM, mdadm and the kernel's raid modules
+      - name: Install LVM and mdadm, and load the raid modules
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends lvm2 mdadm gdisk dosfstools "linux-modules-extra-$(uname -r)"
+          sudo apt-get install -y --no-install-recommends lvm2 mdadm gdisk dosfstools
           sudo modprobe -a loop dm-mod dm-raid raid0 raid1 raid456 raid10
       - run: go test -tags=integration -exec sudo ./...
