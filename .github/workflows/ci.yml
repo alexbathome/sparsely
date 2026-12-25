@@ -49,4 +49,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends lvm2 mdadm gdisk dosfstools
           sudo modprobe -a loop dm-mod dm-raid raid0 raid1 raid456 raid10
+      # The tests bring up arrays and volume groups themselves, and would race
+      # with udev doing so as soon as a loop device appears.
+      - name: Keep udev from assembling arrays and activating volume groups
+        run: |
+          for rule in 64-md-raid-assembly 69-lvm; do
+            test -e "/usr/lib/udev/rules.d/$rule.rules"
+            sudo ln -s /dev/null "/etc/udev/rules.d/$rule.rules"
+          done
+          sudo udevadm control --reload
       - run: go test -tags=integration -exec sudo ./...
