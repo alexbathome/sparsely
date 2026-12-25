@@ -17,7 +17,7 @@ func Command() *cobra.Command {
 		Use:   "write IMAGE VOLUME SOURCE",
 		Short: "Copy a filesystem image into a volume",
 		Long: "Copies SOURCE (a file such as mkfs makes, or - for stdin) to the start of VOLUME " +
-			"inside IMAGE. VOLUME is p<N>, md/<array> or <vg>/<lv>, as `sparsely ls` lists them. " +
+			"inside IMAGE, and clears the rest of it. VOLUME is p<N>, md/<array> or <vg>/<lv>, as `sparsely ls` lists them. " +
 			"Mirrors and parity are kept up to date. The image is changed in place and must not be in use. " +
 			"A SOURCE of unknown size that turns out too large leaves the volume partly written.",
 		Args: cobra.ExactArgs(3),

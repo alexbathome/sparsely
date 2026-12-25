@@ -24,7 +24,8 @@ go run ./cmd/sparsely write disk.img vg0/root root.fs
 ```
 
 A volume is `p<N>` (partition), `md/<array>` or `<vg>/<lv>`. Mirrors and parity
-are kept up to date. The image must not be attached or in use while writing.
+are kept up to date, and whatever the volume held past the end of the source is
+cleared. The image must not be attached or in use while writing.
 
 See [examples](examples/) for specs.
 
