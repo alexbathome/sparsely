@@ -13,7 +13,6 @@ import (
 	"io"
 	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/alexbathome/sparsely/pkg/sparsely/spec"
@@ -132,8 +131,7 @@ type Segment struct {
 }
 
 var (
-	reservedSuffix = regexp.MustCompile(`_(mlog|mimage|rimage|rmeta|tdata|tmeta|pmspare|vorigin|cdata|cmeta|corig|vdata)(_|$)`)
-	percentRe      = regexp.MustCompile(`^([0-9]+)%(VG|FREE)$`)
+	percentRe = regexp.MustCompile(`^([0-9]+)%(VG|FREE)$`)
 )
 
 // Layout validates vg against pvs and works out where everything goes without
@@ -533,8 +531,8 @@ func checkLVName(name string) error {
 	if err := checkName("logical volume", name); err != nil {
 		return err
 	}
-	if name == "snapshot" || name == "pvmove" || strings.HasPrefix(name, "pvmove") || reservedSuffix.MatchString(name) {
-		return fmt.Errorf("lvm: lv name %q is reserved by LVM", name)
+	if err := spec.CheckLVName(name); err != nil {
+		return fmt.Errorf("lvm: %w", err)
 	}
 	return nil
 }

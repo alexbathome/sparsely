@@ -2,6 +2,7 @@
 package spec
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
@@ -168,6 +169,23 @@ func (r Raid) Resolve(pvs int) (stripes, mirrors int, err error) {
 	return stripes, mirrors, nil
 }
 
+// reservedLVNames are the parts of a name that LVM keeps for the volumes it
+// hides inside others; lvcreate refuses them anywhere in a name.
+var reservedLVNames = []string{
+	"_cdata", "_cmeta", "_corig", "_cpool", "_cvol", "_imeta", "_iorig", "_mimage", "_mlog",
+	"_pmspare", "_rimage", "_rmeta", "_tdata", "_tmeta", "_vdata", "_vorigin", "_wcorig",
+}
+
+// CheckLVName reports an error if LVM keeps name for its own volumes.
+func CheckLVName(name string) error {
+	reserved := strings.HasPrefix(name, "snapshot") || strings.HasPrefix(name, "pvmove") ||
+		slices.ContainsFunc(reservedLVNames, func(part string) bool { return strings.Contains(name, part) })
+	if reserved {
+		return fmt.Errorf("lv name %q is reserved by LVM", name)
+	}
+	return nil
+}
+
 // minMDDevices is the fewest devices mdadm accepts per RAID level.
 var minMDDevices = map[int]int{0: 2, 1: 2, 4: 3, 5: 3, 6: 4, 10: 2}
 
@@ -184,10 +202,45 @@ func Parse(r io.Reader) (Spec, error) {
 	if err := dec.Decode(&s); err != nil {
 		return Spec{}, fmt.Errorf("parse spec: %w", err)
 	}
+	var extra yaml.Node
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		if err != nil {
+			return Spec{}, fmt.Errorf("parse spec: %w", err)
+		}
+		return Spec{}, errors.New("parse spec: more than one YAML document")
+	}
 	if err := s.Validate(); err != nil {
 		return Spec{}, err
 	}
 	return s, nil
+}
+
+// Warnings describes what is valid in s but probably a mistake.
+func (s Spec) Warnings() []string {
+	used := map[int]bool{}
+	for _, md := range s.MD {
+		for _, d := range md.Devices {
+			used[d] = true
+		}
+	}
+	for _, vg := range s.LVM {
+		for _, pv := range vg.PVs {
+			used[pv] = true
+		}
+	}
+	var out []string
+	for i, p := range s.Partitions {
+		if used[i+1] {
+			continue
+		}
+		switch p.Type {
+		case TypeLVM:
+			out = append(out, fmt.Sprintf("partition %d has type lvm but is in no volume group", i+1))
+		case TypeRAID:
+			out = append(out, fmt.Sprintf("partition %d has type raid but is in no array", i+1))
+		}
+	}
+	return out
 }
 
 // ParseSize parses sizes such as "512M", "1G" or "100MiB" (always binary).
@@ -321,6 +374,13 @@ func (s Spec) validateLVM() error {
 			return fmt.Errorf("lvm: duplicate volume group %q", vg.Name)
 		}
 		seenVG[vg.Name] = true
+		if vg.Name == "md" {
+			for _, lv := range vg.LVs {
+				if slices.ContainsFunc(s.MD, func(m MD) bool { return m.Name == lv.Name }) {
+					return fmt.Errorf("lvm md/%s: `sparsely write` could not tell it from the array %q; rename one", lv.Name, lv.Name)
+				}
+			}
+		}
 		if len(vg.PVs)+len(vg.MDs) == 0 {
 			return fmt.Errorf("lvm %s: needs at least one pv or md_pv", vg.Name)
 		}
@@ -356,6 +416,9 @@ func (s Spec) validateLVM() error {
 			if !nameRe.MatchString(lv.Name) {
 				return fmt.Errorf("lvm %s: invalid lv name %q", vg.Name, lv.Name)
 			}
+			if err := CheckLVName(lv.Name); err != nil {
+				return fmt.Errorf("lvm %s: %w", vg.Name, err)
+			}
 			if seenLV[lv.Name] {
 				return fmt.Errorf("lvm %s: duplicate lv %q", vg.Name, lv.Name)
 			}
@@ -377,8 +440,15 @@ func (s Spec) validateLVM() error {
 				}
 			}
 			if lv.Raid != nil {
-				if _, _, err := lv.Raid.Resolve(npv); err != nil {
+				_, mirrors, err := lv.Raid.Resolve(npv)
+				if err != nil {
 					return fmt.Errorf("%s: %w", where, err)
+				}
+				if lv.Raid.Level == "raid10" && mirrors != 1 {
+					return fmt.Errorf("%s: raid10 supports only 1 mirror, not %d", where, mirrors)
+				}
+				if lv.Grow {
+					return fmt.Errorf("%s: raid lvs cannot grow", where)
 				}
 			}
 		}

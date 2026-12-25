@@ -25,7 +25,7 @@ lvm:
 
 `parity` comes out as 516 MiB, because a RAID LV is rounded up to a whole stripe (here 3 extents of 4 MiB).
 
-Offline, raid LVs cannot use `grow`, and `raid10` supports only one mirror.
+Raid LVs cannot use `grow`, and `raid10` supports only one mirror.
 
 ## How it's done
 
