@@ -1,6 +1,6 @@
 # LVM on md arrays
 
-Redundant LVM: md provides the redundancy, and linear LVs sit on top. This is how to get redundancy while raid LVs are not implemented.
+Redundant LVM: md provides the redundancy, and linear LVs sit on top. For redundancy set per LV instead, see [09-lvm-raid-lvs](../09-lvm-raid-lvs/).
 
 ## Spec
 

@@ -1,6 +1,6 @@
 # sparsely 
 
-A declaritive sparse image generator.
+A declarative sparse image generator.
 
 Describe a disk in YAML and sparsely writes it into a sparse file. No root, loop
 devices or device-mapper are needed.
